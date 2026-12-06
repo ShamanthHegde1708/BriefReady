@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeClientRequest } from './analyzer';
+import { applyClientReply } from './replyProcessor';
+
+describe('applyClientReply', () => {
+  it('resolves matching unclear and missing items and adds confirmed facts from the reply', () => {
+    const initial = analyzeClientRequest(
+      'Hi, I need a modern e-commerce website for my clothing brand. It should have product pages, a shopping cart, and payment integration. Finish it ASAP. I will share the logo later.',
+    );
+    expect(initial.unclear.length).toBeGreaterThan(0);
+    expect(initial.missing.length).toBeGreaterThan(0);
+
+    const reply =
+      'We need 12 product pages and will use Stripe for payments. Launch by March 15, budget is $5,000, we will provide all photos and copy, host on Vercel, with 2 revision rounds.';
+    const updated = applyClientReply(initial, reply, initial.deliverables, initial.pendingDeliverables);
+
+    expect(updated.resolvedUnclear.some((u) => /asap/i.test(u.phrase))).toBe(true);
+    expect(updated.resolvedUnclear.some((u) => /payment/i.test(u.phrase))).toBe(true);
+    expect(updated.resolvedMissing.some((m) => /budget/i.test(m.topic))).toBe(true);
+    expect(updated.resolvedMissing.some((m) => /hosting/i.test(m.topic))).toBe(true);
+    expect(updated.resolvedMissing.some((m) => /revision/i.test(m.topic))).toBe(true);
+    expect(updated.resolvedMissing.some((m) => /content|descriptions|images/i.test(m.topic))).toBe(true);
+
+    expect(updated.addedConfirmed.some((c) => c.category === 'Budget')).toBe(true);
+    expect(updated.addedConfirmed.some((c) => c.category === 'Deadline')).toBe(true);
+    expect(updated.analysis.questions.length).toBeLessThan(initial.questions.length);
+    expect(updated.pendingDeliverables.length).toBeLessThan(initial.pendingDeliverables.length);
+    expect(updated.analysis.clarityScore).toBeGreaterThan(initial.clarityScore);
+
+    // Every newly confirmed requirement must point to its exact quote inside the combined request
+    for (const item of updated.addedConfirmed) {
+      expect(updated.analysis.originalRequest.slice(item.startIndex, item.endIndex)).toBe(item.quote);
+    }
+  });
+});

@@ -1,0 +1,177 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { decryptSecret, encryptSecret, sanitizeJsonValue, validateExternalHost } from './security.ts';
+
+const tempDir = mkdtempSync(join(tmpdir(), 'briefready-security-test-'));
+process.env.DATA_DIR = tempDir;
+
+describe('Security & source-protection controls', () => {
+  let apiServer: HttpServer;
+  let baseUrl = '';
+  let cookie = '';
+
+  beforeAll(async () => {
+    delete process.env.ALLOW_PRIVATE_SMTP;
+    const { app } = await import('./index.ts');
+    apiServer = createHttpServer(app);
+    await new Promise<void>((resolveListen) => {
+      apiServer.listen(0, '127.0.0.1', () => {
+        const addr = apiServer.address();
+        const port = typeof addr === 'object' && addr ? addr.port : 0;
+        baseUrl = `http://127.0.0.1:${port}`;
+        resolveListen();
+      });
+    });
+
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Security Tester',
+        email: 'sec@studio.test',
+        password: 'StrongPassword99!',
+        acceptedTerms: true,
+      }),
+    });
+    expect(reg.status).toBe(201);
+    cookie = reg.headers.get('set-cookie')?.split(';')[0] ?? '';
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolveClose) => apiServer.close(() => resolveClose()));
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('sets strict security headers and omits X-Powered-By', async () => {
+    const res = await fetch(`${baseUrl}/api/health`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-powered-by')).toBeNull();
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin');
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+
+    const pageRes = await fetch(`${baseUrl}/`);
+    const pageCsp = pageRes.headers.get('content-security-policy') ?? '';
+    expect(pageCsp).toContain("script-src 'self'");
+    expect(pageCsp).not.toContain("script-src 'self' 'unsafe-inline'");
+  });
+
+  it('returns 404 when probing dotfiles, server files, source files, or source maps', async () => {
+    const probes = [
+      '/.env',
+      '/.git/config',
+      '/server/index.ts',
+      '/server/data/briefready.json',
+      '/src/App.tsx',
+      '/package.json',
+      '/assets/index.js.map',
+    ];
+    for (const path of probes) {
+      const res = await fetch(`${baseUrl}${path}`);
+      expect(res.status, `expected 404 for ${path}`).toBe(404);
+    }
+  });
+
+  it('blocks CSRF cross-site requests and non-JSON mutation payloads', async () => {
+    const crossOrigin = await fetch(`${baseUrl}/api/briefs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example',
+        Cookie: cookie,
+      },
+      body: JSON.stringify({ title: 'Injected' }),
+    });
+    expect(crossOrigin.status).toBe(403);
+
+    const crossFetch = await fetch(`${baseUrl}/api/briefs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sec-Fetch-Site': 'cross-site',
+        Cookie: cookie,
+      },
+      body: JSON.stringify({ title: 'Injected' }),
+    });
+    expect(crossFetch.status).toBe(403);
+
+    const formPost = await fetch(`${baseUrl}/api/briefs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Cookie: cookie,
+      },
+      body: 'title=Injected',
+    });
+    expect(formPost.status).toBe(415);
+  });
+
+  it('handles malformed cookie encoding and invalid JSON without 500 crashes', async () => {
+    const badCookie = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: 'br_session=%E0%A4%A' },
+    });
+    expect(badCookie.status).toBe(401);
+
+    const badJson = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"broken":',
+    });
+    expect(badJson.status).toBe(400);
+  });
+
+  it('blocks SSRF targets in SMTP configuration', async () => {
+    const blockedHosts = ['127.0.0.1', 'localhost', '169.254.169.254', '10.0.0.5', '[::1]', 'mail.internal'];
+    for (const host of blockedHosts) {
+      const check = await validateExternalHost(host);
+      expect(check.ok, `expected host ${host} to be rejected`).toBe(false);
+    }
+
+    const res = await fetch(`${baseUrl}/api/email/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        provider: 'smtp',
+        from: 'sec@studio.test',
+        smtpHost: '169.254.169.254',
+        smtpPort: 25,
+        smtpUser: 'user',
+        smtpPass: 'secret',
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('encrypts secrets at rest and strips prototype pollution keys', async () => {
+    const secret = 're_test_super_secret_key_12345';
+    const encrypted = encryptSecret(secret);
+    expect(encrypted.startsWith('enc:v1:')).toBe(true);
+    expect(encrypted).not.toContain(secret);
+    expect(decryptSecret(encrypted)).toBe(secret);
+
+    const saveRes = await fetch(`${baseUrl}/api/email/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        provider: 'resend',
+        from: 'sec@studio.test',
+        resendApiKey: secret,
+      }),
+    });
+    expect(saveRes.status).toBe(200);
+
+    const dbRaw = readFileSync(resolve(tempDir, 'briefready.json'), 'utf8');
+    expect(dbRaw).not.toContain(secret);
+    expect(dbRaw).toContain('enc:v1:');
+
+    const polluted = sanitizeJsonValue(JSON.parse('{"ok":true,"__proto__":{"polluted":true},"constructor":{"bad":1}}')) as Record<string, unknown>;
+    expect(Object.prototype.hasOwnProperty.call(polluted, '__proto__')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(polluted, 'constructor')).toBe(false);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
