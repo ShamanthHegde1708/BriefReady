@@ -2,7 +2,7 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { db, mutate, newId } from './db.ts';
+import { db, mutate, newId, syncDb } from './db.ts';
 import type { BriefRecord, EmailRecord, UserMailConfig } from './db.ts';
 import { loadEnv } from './env.ts';
 import { mailConfig, sendMail, verifySmtpConfig } from './mailer.ts';
@@ -28,7 +28,11 @@ loadEnv();
 
 export const app = express();
 app.disable('x-powered-by');
-const TRUST_PROXY = process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1';
+const TRUST_PROXY =
+  process.env.TRUST_PROXY === 'true' ||
+  process.env.TRUST_PROXY === '1' ||
+  process.env.VERCEL === '1' ||
+  process.env.RENDER === 'true';
 if (TRUST_PROXY) {
   app.set('trust proxy', 1);
 }
@@ -140,7 +144,7 @@ function originIsAllowed(req: Request): boolean {
   return true;
 }
 
-app.use('/api', (req, res, next) => {
+app.use('/api', async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     if (!originIsAllowed(req)) {
@@ -153,6 +157,7 @@ app.use('/api', (req, res, next) => {
       return;
     }
   }
+  await syncDb();
   next();
 });
 
@@ -160,7 +165,7 @@ interface AuthedRequest extends Request {
   user?: { id: string; name: string; email: string };
 }
 
-function findUserBySession(req: Request) {
+async function findUserBySession(req: Request) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (!token || token.length > 200) return null;
   const hashed = hashToken(token);
@@ -168,7 +173,7 @@ function findUserBySession(req: Request) {
   const session = state.sessions.find((s) => s.tokenHash === hashed);
   if (!session) return null;
   if (new Date(session.expiresAt).getTime() < Date.now()) {
-    mutate((s) => {
+    await mutate((s) => {
       s.sessions = s.sessions.filter((item) => item.tokenHash !== hashed);
     });
     return null;
@@ -178,8 +183,8 @@ function findUserBySession(req: Request) {
   return { id: user.id, name: user.name, email: user.email };
 }
 
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  const user = findUserBySession(req);
+async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  const user = await findUserBySession(req);
   if (!user) {
     res.status(401).json({ error: 'Please sign in to continue.' });
     return;
@@ -194,7 +199,7 @@ function publicUser(user: { id: string; name: string; email: string; createdAt: 
 
 /* ------------------------------------------------------------------ auth */
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
   if (!rateLimit(`register:${req.ip}`, 8, 10 * 60_000)) {
     res.status(429).json({ error: 'Too many attempts. Please try again in a few minutes.' });
     return;
@@ -239,7 +244,7 @@ app.post('/api/auth/register', (req, res) => {
     createdAt: new Date().toISOString(),
   };
   const token = randomToken();
-  mutate((state) => {
+  await mutate((state) => {
     state.users.push(user);
     state.sessions.push({
       tokenHash: hashToken(token),
@@ -252,7 +257,7 @@ app.post('/api/auth/register', (req, res) => {
   res.status(201).json({ user: publicUser(user) });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   if (!rateLimit(`login:${req.ip}`, 12, 10 * 60_000)) {
     res.status(429).json({ error: 'Too many sign-in attempts. Please wait a few minutes.' });
     return;
@@ -269,7 +274,7 @@ app.post('/api/auth/login', (req, res) => {
 
   const token = randomToken();
   const days = remember ? 30 : 1;
-  mutate((state) => {
+  await mutate((state) => {
     const now = Date.now();
     state.sessions = state.sessions.filter((s) => new Date(s.expiresAt).getTime() > now);
     const userSessions = state.sessions.filter((s) => s.userId === user.id);
@@ -288,11 +293,11 @@ app.post('/api/auth/login', (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
-app.post('/api/auth/logout', (req, res) => {
+app.post('/api/auth/logout', async (req, res) => {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (token) {
     const hashed = hashToken(token);
-    mutate((state) => {
+    await mutate((state) => {
       state.sessions = state.sessions.filter((s) => s.tokenHash !== hashed);
     });
   }
@@ -300,8 +305,8 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', (req, res) => {
-  const user = findUserBySession(req);
+app.get('/api/auth/me', async (req, res) => {
+  const user = await findUserBySession(req);
   if (!user) {
     res.status(401).json({ user: null });
     return;
@@ -347,7 +352,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   const user = db().users.find((u) => u.email === email);
   if (user) {
     const token = randomToken();
-    mutate((state) => {
+    await mutate((state) => {
       state.resets = state.resets.filter((r) => new Date(r.expiresAt).getTime() > Date.now());
       state.resets.push({
         tokenHash: hashToken(token),
@@ -368,7 +373,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   res.json({ ok: true, message: 'If that address has an account, a reset link is on its way.' });
 });
 
-app.post('/api/auth/reset-password', (req, res) => {
+app.post('/api/auth/reset-password', async (req, res) => {
   if (!rateLimit(`reset:${req.ip}`, 10, 15 * 60_000)) {
     res.status(429).json({ error: 'Too many reset attempts. Please try again later.' });
     return;
@@ -395,7 +400,7 @@ app.post('/api/auth/reset-password', (req, res) => {
     return;
   }
   const { salt, hash } = hashPassword(password);
-  mutate((s) => {
+  await mutate((s) => {
     const user = s.users.find((u) => u.id === reset.userId);
     if (user) {
       user.salt = salt;
@@ -477,19 +482,19 @@ function pickBriefUpdate(body: Record<string, unknown>): Record<string, unknown>
   return out;
 }
 
-app.post('/api/briefs', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/briefs', requireAuth, async (req: AuthedRequest, res) => {
   if (!rateLimit(`briefs-write:${req.user!.id}`, 60, 10 * 60_000)) {
     res.status(429).json({ error: 'Too many brief updates. Please wait a moment.' });
     return;
   }
   const brief = normalizeBrief(req.user!.id, pickBriefUpdate(req.body ?? {}));
-  mutate((state) => {
+  await mutate((state) => {
     state.briefs.push(brief);
   });
   res.status(201).json({ brief });
 });
 
-app.patch('/api/briefs/:id', requireAuth, (req: AuthedRequest, res) => {
+app.patch('/api/briefs/:id', requireAuth, async (req: AuthedRequest, res) => {
   if (!rateLimit(`briefs-write:${req.user!.id}`, 120, 10 * 60_000)) {
     res.status(429).json({ error: 'Too many brief updates. Please wait a moment.' });
     return;
@@ -504,19 +509,19 @@ app.patch('/api/briefs/:id', requireAuth, (req: AuthedRequest, res) => {
     { ...existing, ...pickBriefUpdate(req.body ?? {}) },
     existing,
   );
-  mutate((state) => {
+  await mutate((state) => {
     state.briefs = state.briefs.map((b) => (b.id === updated.id ? updated : b));
   });
   res.json({ brief: updated });
 });
 
-app.delete('/api/briefs/:id', requireAuth, (req: AuthedRequest, res) => {
+app.delete('/api/briefs/:id', requireAuth, async (req: AuthedRequest, res) => {
   const existing = ownedBrief(req.user!.id, String(req.params.id ?? ''));
   if (!existing) {
     res.status(404).json({ error: 'Brief not found.' });
     return;
   }
-  mutate((state) => {
+  await mutate((state) => {
     state.briefs = state.briefs.filter((b) => b.id !== existing.id);
     state.emails = state.emails.map((e) => (e.briefId === existing.id ? { ...e, briefId: null } : e));
   });
@@ -672,7 +677,7 @@ app.put('/api/email/config', requireAuth, async (req: AuthedRequest, res) => {
     }
   }
 
-  mutate((state) => {
+  await mutate((state) => {
     const target = state.users.find((u) => u.id === userRecord.id);
     if (target) target.mailConfig = nextConfig;
   });
@@ -690,9 +695,9 @@ app.put('/api/email/config', requireAuth, async (req: AuthedRequest, res) => {
   });
 });
 
-app.delete('/api/email/config', requireAuth, (req: AuthedRequest, res) => {
+app.delete('/api/email/config', requireAuth, async (req: AuthedRequest, res) => {
   const userId = req.user!.id;
-  mutate((state) => {
+  await mutate((state) => {
     const target = state.users.find((u) => u.id === userId);
     if (target) target.mailConfig = null;
   });
@@ -846,7 +851,7 @@ function pickEmailDraftUpdate(body: Record<string, unknown>): Record<string, unk
   return out;
 }
 
-app.post('/api/emails', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/emails', requireAuth, async (req: AuthedRequest, res) => {
   if (!rateLimit(`emails-write:${req.user!.id}`, 60, 10 * 60_000)) {
     res.status(429).json({ error: 'Too many email draft actions. Please wait a moment.' });
     return;
@@ -856,13 +861,13 @@ app.post('/api/emails', requireAuth, (req: AuthedRequest, res) => {
     res.status(400).json({ error: 'Add a recipient, subject, and message before saving.' });
     return;
   }
-  mutate((state) => {
+  await mutate((state) => {
     state.emails.push(email);
   });
   res.status(201).json({ email });
 });
 
-app.patch('/api/emails/:id', requireAuth, (req: AuthedRequest, res) => {
+app.patch('/api/emails/:id', requireAuth, async (req: AuthedRequest, res) => {
   if (!rateLimit(`emails-write:${req.user!.id}`, 120, 10 * 60_000)) {
     res.status(429).json({ error: 'Too many email draft updates. Please wait a moment.' });
     return;
@@ -884,13 +889,13 @@ app.patch('/api/emails/:id', requireAuth, (req: AuthedRequest, res) => {
     { ...existing, ...pickEmailDraftUpdate(req.body ?? {}), status: 'draft', lastError: null },
     existing,
   );
-  mutate((state) => {
+  await mutate((state) => {
     state.emails = state.emails.map((e) => (e.id === updated.id ? updated : e));
   });
   res.json({ email: updated });
 });
 
-app.delete('/api/emails/:id', requireAuth, (req: AuthedRequest, res) => {
+app.delete('/api/emails/:id', requireAuth, async (req: AuthedRequest, res) => {
   const id = String(req.params.id ?? '');
   const existing = isValidRecordId(id)
     ? db().emails.find((e) => e.id === id && e.userId === req.user!.id)
@@ -903,7 +908,7 @@ app.delete('/api/emails/:id', requireAuth, (req: AuthedRequest, res) => {
     res.status(409).json({ error: 'Sent emails cannot be deleted from your history.' });
     return;
   }
-  mutate((state) => {
+  await mutate((state) => {
     state.emails = state.emails.filter((e) => e.id !== existing.id);
   });
   res.json({ ok: true });
@@ -1042,7 +1047,7 @@ app.post('/api/emails/send', requireAuth, async (req: AuthedRequest, res) => {
 
   const authRejected = !result.ok && /rejected the sign-in|authentication failed|535/i.test(result.error ?? '');
 
-  mutate((state) => {
+  await mutate((state) => {
     if (existing) {
       state.emails = state.emails.map((e) => (e.id === record.id ? record : e));
     } else {
@@ -1096,7 +1101,7 @@ app.use((req, res, next) => {
 
 // Serve the built SPA when it exists (single-process production preview).
 const distDir = resolve(process.cwd(), 'dist');
-if (existsSync(distDir)) {
+if (!process.env.VERCEL && existsSync(distDir)) {
   app.use(express.static(distDir, { index: false, maxAge: '1h', dotfiles: 'deny' }));
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -1120,7 +1125,7 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   }
 });
 
-if (!process.env.VITEST) {
+if (!process.env.VITEST && !process.env.VERCEL) {
   app.listen(PORT, HOST, () => {
     console.log(`BriefReady API listening on http://${HOST}:${PORT}`);
     console.log(`Email delivery: ${mailConfig().configured ? mailConfig().provider : 'not configured'}`);

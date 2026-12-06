@@ -124,11 +124,18 @@ function getMasterKey(): Buffer {
       return key;
     }
   }
-  mkdirSync(dirname(keyPath), { recursive: true });
-  const fresh = randomBytes(32);
-  writeFileSync(keyPath, fresh.toString('hex'), { encoding: 'utf8', mode: 0o600 });
-  cachedMasterKey = { keyPath, key: fresh };
-  return fresh;
+  try {
+    mkdirSync(dirname(keyPath), { recursive: true });
+    const fresh = randomBytes(32);
+    writeFileSync(keyPath, fresh.toString('hex'), { encoding: 'utf8', mode: 0o600 });
+    cachedMasterKey = { keyPath, key: fresh };
+    return fresh;
+  } catch {
+    console.warn('[security] Could not write .master.key; set BRIEFREADY_MASTER_KEY in environment variables.');
+    const fresh = randomBytes(32);
+    cachedMasterKey = { keyPath, key: fresh };
+    return fresh;
+  }
 }
 
 export function encryptSecret(plaintext: string): string {

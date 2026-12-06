@@ -20,7 +20,7 @@ BriefReady turns vague client messages into structured project briefs, actionabl
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Lucide Icons
 - **Backend:** Node.js, Express 5, `tsx`, Nodemailer
-- **Storage:** JSON-backed single-node store (`server/data/briefready.json` or `$DATA_DIR/briefready.json`)
+- **Storage:** PostgreSQL (`DATABASE_URL`, e.g. Neon free tier) or local JSON store (`server/data/briefready.json` / `$DATA_DIR/briefready.json`)
 - **Testing:** Vitest, Testing Library, jsdom
 
 ---
@@ -61,7 +61,8 @@ Copy `.env.example` to `.env` for local configuration, or set environment variab
 | --- | --- |
 | `PORT` | API/server port (default `8787`) |
 | `HOST` | Bind host (default `0.0.0.0`) |
-| `DATA_DIR` | Directory for `briefready.json` and `.master.key` (default `server/data`) |
+| `DATABASE_URL` | Optional PostgreSQL connection string (e.g. Neon). Uses local JSON when unset |
+| `DATA_DIR` | Directory for local `briefready.json` and `.master.key` (default `server/data`) |
 | `TRUST_PROXY` | Set to `true` behind HTTPS reverse proxies so `Secure` cookies and HSTS work properly |
 | `APP_ORIGIN` | Public origin used for origin checks and password-reset links (e.g. `https://your-app.example.com`) |
 | `BRIEFREADY_MASTER_KEY` | Secret used to encrypt per-user SMTP/Resend credentials (if unset, a `.master.key` file is generated in `DATA_DIR`) |
@@ -75,9 +76,28 @@ Password reset emails also require configured email delivery.
 
 ---
 
-## Production & Deployment
+## Production & Free Deployment
 
-BriefReady runs as a single Node.js process in production:
+BriefReady supports both **Vercel + Neon Postgres** and **Render** out of the box.
+
+### Option A — Vercel + Neon Postgres (Recommended, free & persistent)
+
+1. Create a free PostgreSQL database at [neon.tech](https://neon.tech) and copy its connection string (`DATABASE_URL`).
+2. Import this GitHub repository in [vercel.com](https://vercel.com) (`vercel.json` and `api/[...route].ts` are already configured).
+3. Add Environment Variables in Vercel:
+   - `DATABASE_URL` = your Neon Postgres connection string
+   - `BRIEFREADY_MASTER_KEY` = a random secret string
+   - `APP_ORIGIN` = your `https://your-project.vercel.app` URL
+   - *(Optional)* `MAIL_FROM` + `RESEND_API_KEY` (or `SMTP_*`) for server-wide email delivery
+4. Deploy. BriefReady automatically creates the `briefready_state` table on the first request.
+
+### Option B — Render (Free Web Service via `render.yaml`)
+
+1. In [render.com](https://render.com), choose **New → Blueprint** (or **New → Web Service**) and connect this repository.
+2. `render.yaml` configures `npm install --include=dev && npm run build`, `npm start`, `TRUST_PROXY=true`, and generates `BRIEFREADY_MASTER_KEY`.
+3. Optionally set `DATABASE_URL` (e.g. a free Neon Postgres URL) so user accounts and briefs persist across free-tier sleep/redeploys. When `DATABASE_URL` is unset, Render uses ephemeral local JSON storage.
+
+### Manual Production Build
 
 ```bash
 npm install
@@ -85,9 +105,7 @@ npm run build
 npm start
 ```
 
-When `dist/` exists, `server/index.ts` serves both the `/api/*` endpoints and the built SPA from the same port (`$PORT`, default `8787`, bound to `$HOST`, default `0.0.0.0`).
-
-> **Storage note:** Data is stored in `$DATA_DIR/briefready.json` (`server/data/briefready.json` by default, gitignored). For cloud deployments, either mount a persistent disk at `DATA_DIR` and set `TRUST_PROXY=true`, `APP_ORIGIN`, and `BRIEFREADY_MASTER_KEY`, or replace `server/db.ts` with a shared database for multi-instance / ephemeral-disk hosts.
+When `dist/` exists (outside Vercel), `server/index.ts` serves both `/api/*` and the built SPA from `$PORT` (default `8787`, bound to `$HOST`, default `0.0.0.0`).
 
 ---
 
