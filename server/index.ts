@@ -2,10 +2,10 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { db, mutate, newId, syncDb } from './db.ts';
-import type { BriefRecord, EmailRecord, UserMailConfig } from './db.ts';
-import { loadEnv } from './env.ts';
-import { mailConfig, sendMail, verifySmtpConfig } from './mailer.ts';
+import { db, mutate, newId, syncDb } from './db.js';
+import type { BriefRecord, EmailRecord, UserMailConfig } from './db.js';
+import { loadEnv } from './env.js';
+import { mailConfig, sendMail, verifySmtpConfig } from './mailer.js';
 import {
   MAX_PASSWORD_LENGTH,
   cleanText,
@@ -22,7 +22,7 @@ import {
   stripHeaderControlChars,
   validateExternalHost,
   verifyPassword,
-} from './security.ts';
+} from './security.js';
 
 loadEnv();
 

@@ -83,7 +83,7 @@ BriefReady supports both **Vercel + Neon Postgres** and **Render** out of the bo
 ### Option A — Vercel + Neon Postgres (Recommended, free & persistent)
 
 1. Create a free PostgreSQL database at [neon.tech](https://neon.tech) and copy its connection string (`DATABASE_URL`).
-2. Import this GitHub repository in [vercel.com](https://vercel.com) (`vercel.json` and `api/[...route].ts` are already configured).
+2. Import this GitHub repository in [vercel.com](https://vercel.com) (`vercel.json` and `api/index.ts` are already configured).
 3. Add Environment Variables in Vercel:
    - `DATABASE_URL` = your Neon Postgres connection string
    - `BRIEFREADY_MASTER_KEY` = a random secret string

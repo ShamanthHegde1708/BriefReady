@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
-import type { UserMailConfig } from './db.ts';
-import { decryptSecret, parseEmailList, stripHeaderControlChars, validateExternalHost } from './security.ts';
+import type { UserMailConfig } from './db.js';
+import { decryptSecret, parseEmailList, stripHeaderControlChars, validateExternalHost } from './security.js';
 
 export interface MailPayload {
   to: string;
