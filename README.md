@@ -4,6 +4,8 @@
 
 BriefReady turns vague client messages into structured project briefs, actionable deliverables, scope-change analyses, and client-ready follow-ups — without treating assumptions as agreed requirements.
 
+**Live App:** https://briefready-web.vercel.app/workspace
+
 ---
 
 ## Features
