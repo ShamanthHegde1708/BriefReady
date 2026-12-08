@@ -255,6 +255,33 @@ export function applyClientReply(
     );
   });
 
+  // Surface any new ambiguities introduced inside the client's reply itself
+  const existingUnclearPhrases = new Set(remainingUnclear.map((u) => u.phrase.toLowerCase()));
+  for (const item of replyAnalysis.unclear) {
+    const key = item.phrase.toLowerCase();
+    if (existingUnclearPhrases.has(key) || resolvedPhrases.has(key) || isUnclearResolved(item, reply)) continue;
+    existingUnclearPhrases.add(key);
+    remainingUnclear.push({
+      ...item,
+      id: `unc-reply-${Date.now()}-${remainingUnclear.length + 1}`,
+      startIndex: replyOffset + item.startIndex,
+      endIndex: replyOffset + item.endIndex,
+    });
+  }
+
+  const existingVaguePhrases = new Set(remainingVagueWords.map((v) => v.phrase.toLowerCase()));
+  for (const vw of replyAnalysis.vagueWords) {
+    const key = vw.phrase.toLowerCase();
+    if (existingVaguePhrases.has(key) || resolvedPhrases.has(key)) continue;
+    existingVaguePhrases.add(key);
+    remainingVagueWords.push({
+      ...vw,
+      id: `vag-reply-${Date.now()}-${remainingVagueWords.length + 1}`,
+      startIndex: replyOffset + vw.startIndex,
+      endIndex: replyOffset + vw.endIndex,
+    });
+  }
+
   const confirmed = [...current.confirmed, ...addedConfirmed];
   const briefSections = generateBriefSections(confirmed, remainingUnclear, remainingMissing);
   const { deliverables: generatedDeliverables, pendingDeliverables } = generateDeliverables(

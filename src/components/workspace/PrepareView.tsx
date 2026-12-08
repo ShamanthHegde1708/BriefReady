@@ -16,6 +16,7 @@ import {
 import { useState } from 'react';
 import type { AnalysisResult, BriefSection, DeliverableItem } from '../../types';
 import { ChangeRequestPanel } from './ChangeRequestPanel';
+import { ProjectPassport } from './ProjectPassport';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { downloadTextFile, formatBriefAsText } from '../../utils/export';
 import { useToast } from '../../lib/toast';
@@ -57,7 +58,7 @@ export function PrepareView({
   onMergeChangeRequest,
 }: PrepareViewProps) {
   const { notify } = useToast();
-  const [tab, setTab] = useState<'brief' | 'checklist' | 'changes'>('brief');
+  const [tab, setTab] = useState<'brief' | 'checklist' | 'passport' | 'changes'>('brief');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [editRow, setEditRow] = useState<string | null>(null);
@@ -134,7 +135,12 @@ export function PrepareView({
             [
               ['brief', 'Project brief'],
               ['checklist', 'Deliverables'],
-              ...(analysis ? ([['changes', 'Change analyzer']] as const) : []),
+              ...(analysis
+                ? ([
+                    ['passport', 'Project passport'],
+                    ['changes', 'Change analyzer'],
+                  ] as const)
+                : []),
             ] as const
           ).map(([id, label]) => (
             <button
@@ -147,7 +153,9 @@ export function PrepareView({
                   ? 'Show project brief'
                   : id === 'checklist'
                     ? 'Show deliverables checklist'
-                    : 'Show change request analyzer'
+                    : id === 'passport'
+                      ? 'Show project passport'
+                      : 'Show change request analyzer'
               }
               className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
                 tab === id ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(36,35,43,0.08)]' : 'text-muted hover:text-ink'
@@ -185,7 +193,7 @@ export function PrepareView({
       </div>
 
       {tab === 'brief' ? (
-        <article className="overflow-hidden rounded-[22px] border border-line bg-surface">
+        <article className="interactive-card reveal overflow-hidden rounded-[22px] border border-line bg-surface">
           <div className="border-b border-line bg-surface2/60 px-5 py-4 sm:px-8">
             <p className="eyebrow !text-[10px]">Project brief</p>
             <input
@@ -245,7 +253,7 @@ export function PrepareView({
                             setEditingId(section.id);
                             setEditValue(section.title);
                           }}
-                          className="rounded p-1 text-faint opacity-0 transition-opacity hover:text-ink group-hover/section:opacity-100 focus:opacity-100"
+                          className="rounded p-1 text-faint opacity-100 transition-opacity hover:text-ink sm:opacity-0 sm:group-hover/section:opacity-100 focus:opacity-100"
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
@@ -312,7 +320,7 @@ export function PrepareView({
                                 {isUserAdded && <span className="ml-2 align-middle text-[9px] uppercase tracking-wide text-faint">added by you</span>}
                               </span>
                             </div>
-                            <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
+                            <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover/row:opacity-100 focus-within:opacity-100">
                               <button
                                 type="button"
                                 aria-label="Edit point"
@@ -391,7 +399,7 @@ export function PrepareView({
                       setAddingTo(section.id);
                       setNewPoint('');
                     }}
-                    className="ml-7 mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-faint opacity-0 transition-opacity hover:text-ink group-hover/section:opacity-100 focus:opacity-100"
+                    className="ml-7 mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-faint opacity-100 transition-opacity hover:text-ink sm:opacity-0 sm:group-hover/section:opacity-100 focus:opacity-100"
                   >
                     <Plus className="h-3 w-3" /> Add point
                   </button>
@@ -408,7 +416,7 @@ export function PrepareView({
         </article>
       ) : tab === 'checklist' ? (
         <div className="grid gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-[22px] border border-line bg-surface p-5 sm:p-6">
+          <div className="interactive-card reveal lg:col-span-2 rounded-[22px] border border-line bg-surface p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg text-ink">Confirmed deliverables</h2>
@@ -542,7 +550,7 @@ export function PrepareView({
             )}
           </div>
 
-          <aside className="rounded-[22px] border border-[color:var(--warn-line)] bg-[color:var(--warn-bg)] p-5">
+          <aside className="interactive-card reveal reveal-2 rounded-[22px] border border-[color:var(--warn-line)] bg-[color:var(--warn-bg)] p-5">
             <h3 className="flex items-center gap-2 text-sm font-medium text-[color:var(--warn-ink)]">
               Pending client confirmation
               <span className="rounded-full bg-surface/60 px-2 py-0.5 text-[10px]">{pendingDeliverables.length}</span>
@@ -571,6 +579,8 @@ export function PrepareView({
             </div>
           </aside>
         </div>
+      ) : tab === 'passport' && analysis ? (
+        <ProjectPassport projectTitle={title} analysis={analysis} />
       ) : tab === 'changes' && analysis ? (
         <ChangeRequestPanel
           baseline={analysis}

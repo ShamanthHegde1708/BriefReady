@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { CustomCursor } from './components/CustomCursor';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppearanceProvider } from './lib/appearance';
 import { AuthProvider } from './lib/auth';
@@ -9,9 +11,11 @@ import { Briefs } from './pages/Briefs';
 import { ClientConnect } from './pages/ClientConnect';
 import { Dashboard } from './pages/Dashboard';
 import { Drafts } from './pages/Drafts';
+import { ErrorPage } from './pages/ErrorPage';
 import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
 import { ForgotPassword, ResetPassword } from './pages/PasswordRecovery';
+import { Profile } from './pages/Profile';
 import { Proposals } from './pages/Proposals';
 import { Register } from './pages/Register';
 import { ScopeChanges } from './pages/ScopeChanges';
@@ -49,6 +53,7 @@ const SHELL_PATHS = new Set([
   '/proposals',
   '/drafts',
   '/client-connect',
+  '/profile',
   '/settings',
 ]);
 
@@ -100,8 +105,10 @@ function AnimatedRoutes() {
         <Route path="/proposals" element={<Proposals />} />
         <Route path="/drafts" element={<ProtectedRoute><Drafts /></ProtectedRoute>} />
         <Route path="/client-connect" element={<ProtectedRoute><ClientConnect /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/error" element={<ErrorPage kind="error" />} />
+        <Route path="*" element={<ErrorPage kind="not-found" />} />
       </Routes>
     </div>
   );
@@ -119,8 +126,11 @@ export function App() {
       <AppearanceProvider>
         <AuthProvider>
           <ToastProvider>
-            <ScrollManager />
-            <AnimatedRoutes />
+            <CustomCursor />
+            <ErrorBoundary>
+              <ScrollManager />
+              <AnimatedRoutes />
+            </ErrorBoundary>
           </ToastProvider>
         </AuthProvider>
       </AppearanceProvider>

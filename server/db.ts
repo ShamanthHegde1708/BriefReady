@@ -19,16 +19,40 @@ export interface UserRecord {
   id: string;
   name: string;
   email: string;
+  phone?: string;
+  github?: string;
+  linkedin?: string;
+  portfolio?: string;
+  portfolioName?: string;
+  twoFactorEnabled?: boolean;
   passwordHash: string;
   salt: string;
   createdAt: string;
   mailConfig?: UserMailConfig | null;
 }
 
+export interface TwoFactorChallengeRecord {
+  tokenHash: string;
+  userId: string;
+  codeHash: string;
+  remember: boolean;
+  attempts: number;
+  expiresAt: string;
+}
+
 export interface SessionRecord {
   tokenHash: string;
   userId: string;
   createdAt: string;
+  expiresAt: string;
+  persistent?: boolean;
+}
+
+export interface DeleteChallengeRecord {
+  tokenHash: string;
+  userId: string;
+  codeHash: string;
+  attempts: number;
   expiresAt: string;
 }
 
@@ -80,6 +104,8 @@ export interface DbShape {
   users: UserRecord[];
   sessions: SessionRecord[];
   resets: ResetRecord[];
+  twoFactorChallenges: TwoFactorChallengeRecord[];
+  deleteChallenges: DeleteChallengeRecord[];
   briefs: BriefRecord[];
   emails: EmailRecord[];
 }
@@ -88,6 +114,8 @@ const emptyDb = (): DbShape => ({
   users: [],
   sessions: [],
   resets: [],
+  twoFactorChallenges: [],
+  deleteChallenges: [],
   briefs: [],
   emails: [],
 });
@@ -97,6 +125,8 @@ function normalizeDbShape(parsed: Partial<DbShape> | null | undefined): DbShape 
     users: Array.isArray(parsed?.users) ? parsed.users : [],
     sessions: Array.isArray(parsed?.sessions) ? parsed.sessions : [],
     resets: Array.isArray(parsed?.resets) ? parsed.resets : [],
+    twoFactorChallenges: Array.isArray(parsed?.twoFactorChallenges) ? parsed.twoFactorChallenges : [],
+    deleteChallenges: Array.isArray(parsed?.deleteChallenges) ? parsed.deleteChallenges : [],
     briefs: Array.isArray(parsed?.briefs) ? parsed.briefs : [],
     emails: Array.isArray(parsed?.emails) ? parsed.emails : [],
   };

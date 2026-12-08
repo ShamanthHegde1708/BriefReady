@@ -140,7 +140,7 @@ export function Proposals() {
         />
       ) : (
         <div className="grid gap-5 lg:grid-cols-12">
-          <article className="overflow-hidden rounded-[22px] border border-line bg-surface lg:col-span-8">
+          <article className="interactive-card reveal overflow-hidden rounded-[22px] border border-line bg-surface lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface2/60 px-5 py-4">
               <div>
                 <p className="eyebrow !text-[10px]">Proposal preview</p>
@@ -167,7 +167,7 @@ export function Proposals() {
           </article>
 
           <aside className="space-y-4 lg:col-span-4">
-            <div className="rounded-[22px] border border-line bg-surface p-5">
+            <div className="interactive-card interactive-tilt reveal reveal-2 rounded-[22px] border border-line bg-surface p-5">
               <p className="text-sm font-medium text-ink">Proposal summary</p>
               <dl className="mt-3 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">

@@ -6,7 +6,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useId } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
   return <Loader2 className={`animate-spin ${className}`} aria-hidden="true" />;
@@ -87,7 +87,7 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
             role="tab"
             aria-selected={active}
             onClick={() => onChange(option.id)}
-            className={`rounded-full font-medium transition-all ${
+            className={`rounded-full font-medium transition-all active:scale-[0.96] ${
               size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-3.5 py-1.5 text-xs'
             } ${active ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(36,35,43,0.08)]' : 'text-muted hover:text-ink'}`}
           >
@@ -111,7 +111,7 @@ export function PageHeading({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-5">
+    <div className="reveal flex flex-wrap items-end justify-between gap-5">
       <div className="max-w-2xl">
         {eyebrow && <p className="eyebrow mb-2.5">{eyebrow}</p>}
         <h1 className="text-[2rem] leading-[1.12] text-ink sm:text-[2.5rem]">{title}</h1>
@@ -134,18 +134,18 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="relative overflow-hidden rounded-[22px] border border-dashed border-linestrong bg-surface px-6 py-14 text-center">
+    <div className="reveal relative overflow-hidden rounded-[22px] border border-dashed border-linestrong bg-surface px-6 py-14 text-center">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -left-10 -top-12 h-40 w-40 rounded-full opacity-50 blur-2xl"
-        style={{ background: 'var(--lav)' }}
+        className="pointer-orb pointer-events-none absolute -left-10 -top-12 h-40 w-40 rounded-full opacity-50 blur-2xl"
+        style={{ background: 'var(--lav)', '--orb-x': '-14px', '--orb-y': '-10px' } as CSSProperties}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-16 -right-8 h-44 w-44 rounded-full opacity-40 blur-2xl"
-        style={{ background: 'var(--sage)' }}
+        className="pointer-orb pointer-events-none absolute -bottom-16 -right-8 h-44 w-44 rounded-full opacity-40 blur-2xl"
+        style={{ background: 'var(--sage)', '--orb-x': '16px', '--orb-y': '12px' } as CSSProperties}
       />
-      <div className="relative mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-accent-line bg-accent-tint text-accent-strong">
+      <div className="relative mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-accent-line bg-accent-tint text-accent-strong transition-transform duration-300 hover:scale-105">
         {icon}
       </div>
       <h2 className="relative mt-5 text-xl text-ink">{title}</h2>
@@ -240,5 +240,35 @@ export function ArrowLink({ to, children }: { to: string; children: ReactNode })
       {children}
       <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
     </a>
+  );
+}
+
+/**
+ * Clean profile silhouette avatar badge replacing plain text initials.
+ */
+export function ProfileAvatar({
+  name,
+  size = 'md',
+  bordered = false,
+}: {
+  name?: string;
+  size?: 'sm' | 'md' | 'lg';
+  bordered?: boolean;
+}) {
+  const dimensions = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-10 w-10' : 'h-9 w-9';
+  return (
+    <span
+      role="img"
+      aria-label={name ? `${name} profile` : 'Profile avatar'}
+      title={name}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${dimensions} ${
+        bordered ? 'border border-line bg-surface' : 'bg-accent-tint'
+      } text-accent-strong`}
+    >
+      <svg viewBox="0 0 24 24" fill="currentColor" className="h-[68%] w-[68%]" aria-hidden="true">
+        <circle cx="12" cy="8.5" r="3.75" />
+        <path d="M5.25 19.75c0-3.4 3.02-5.75 6.75-5.75s6.75 2.35 6.75 5.75v.5H5.25v-.5Z" />
+      </svg>
+    </span>
   );
 }

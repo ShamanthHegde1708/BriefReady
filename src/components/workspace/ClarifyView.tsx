@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { detectRequirementDependencies } from '../../engine/dependencyDetector';
+import { ProjectPassport } from './ProjectPassport';
 import type {
   AnalysisResult,
   ConfirmedRequirement,
@@ -22,6 +23,7 @@ import type {
 } from '../../types';
 
 interface ClarifyViewProps {
+  projectTitle?: string;
   analysis: AnalysisResult;
   activeId: string | null;
   onActiveChange: (id: string | null) => void;
@@ -76,6 +78,7 @@ function buildSegments(analysis: AnalysisResult): Segment[] {
 }
 
 export function ClarifyView({
+  projectTitle,
   analysis,
   activeId,
   onActiveChange,
@@ -110,7 +113,11 @@ export function ClarifyView({
       ),
     [analysis],
   );
-  const unmetDepCount = dependencies.filter((dep) => dep.status !== 'satisfied').length;
+  const metDepCount = dependencies.filter((dep) => dep.status === 'satisfied').length;
+  const unclearDepCount = dependencies.filter((dep) => dep.status === 'unclear').length;
+  const missingDepCount = dependencies.filter((dep) => dep.status === 'missing').length;
+  const unmetDepCount = unclearDepCount + missingDepCount;
+  const depPercent = dependencies.length === 0 ? 100 : Math.round((metDepCount / dependencies.length) * 100);
   const missingTopicsLower = useMemo(
     () => new Set(analysis.missing.map((item) => item.topic.toLowerCase())),
     [analysis.missing],
@@ -155,9 +162,9 @@ export function ClarifyView({
   return (
     <div className="grid gap-5 lg:grid-cols-12">
       {/* Source of truth */}
-      <aside className="lg:col-span-4">
+      <aside className="min-w-0 lg:col-span-4">
         <div className="lg:sticky lg:top-24">
-          <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+          <div className="interactive-card reveal overflow-hidden rounded-2xl border border-line bg-surface">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <span className="inline-flex items-center gap-2 text-xs font-medium text-ink">
                 <FileText className="h-3.5 w-3.5 text-accent" /> Original request
@@ -208,7 +215,7 @@ export function ClarifyView({
             </div>
           </div>
 
-          <div className="mt-3 rounded-2xl border border-line bg-surface px-4 py-3.5">
+          <div className="interactive-card reveal reveal-2 mt-3 rounded-2xl border border-line bg-surface px-4 py-3.5">
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted">Clarity score</span>
               <span className="font-mono font-semibold text-ink">{analysis.clarityScore}/100</span>
@@ -238,8 +245,8 @@ export function ClarifyView({
       </aside>
 
       {/* Three statuses */}
-      <div className="space-y-4 lg:col-span-8">
-        <section className="rounded-2xl border border-[color:var(--ok-line)] bg-surface overflow-hidden">
+      <div className="min-w-0 space-y-4 lg:col-span-8">
+        <section className="interactive-card reveal rounded-2xl border border-[color:var(--ok-line)] bg-surface overflow-hidden">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--ok-line)] bg-[color:var(--ok-bg)] px-4 py-3">
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-[color:var(--ok-ink)]" />
@@ -315,7 +322,7 @@ export function ClarifyView({
                     <span className="chip chip-ok !py-0.5 !text-[10px]">{item.category}</span>
                     {item.isManual && <span className="chip !py-0.5 !text-[9px]">added by you</span>}
                   </div>
-                  <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                  <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100">
                     <button
                       type="button"
                       aria-label={`Edit ${item.title}`}
@@ -375,7 +382,7 @@ export function ClarifyView({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[color:var(--warn-line)] bg-surface overflow-hidden">
+        <section className="interactive-card reveal reveal-2 rounded-2xl border border-[color:var(--warn-line)] bg-surface overflow-hidden">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--warn-line)] bg-[color:var(--warn-bg)] px-4 py-3">
             <div className="flex items-center gap-2">
               <HelpCircle className="h-4 w-4 text-[color:var(--warn-ink)]" />
@@ -447,7 +454,7 @@ export function ClarifyView({
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="chip chip-warn font-mono !py-0.5 !text-[10px]">“{item.phrase}”</span>
+                  <span className="chip chip-warn max-w-full break-words font-mono !py-0.5 !text-[10px]">“{item.phrase}”</span>
                   <button
                     type="button"
                     aria-label={`Remove ${item.phrase}`}
@@ -455,7 +462,7 @@ export function ClarifyView({
                       event.stopPropagation();
                       onRemoveUnclear(item.id);
                     }}
-                    className="rounded p-1 text-faint opacity-0 transition-opacity hover:text-alert group-hover:opacity-100"
+                    className="rounded p-1 text-faint opacity-100 transition-opacity hover:text-alert sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -470,7 +477,7 @@ export function ClarifyView({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[color:var(--alert-line)] bg-surface overflow-hidden">
+        <section className="interactive-card reveal reveal-3 rounded-2xl border border-[color:var(--alert-line)] bg-surface overflow-hidden">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--alert-line)] bg-[color:var(--alert-bg)] px-4 py-3">
             <div className="flex items-center gap-2">
               <CircleAlert className="h-4 w-4 text-[color:var(--alert-ink)]" />
@@ -549,7 +556,7 @@ export function ClarifyView({
                       event.stopPropagation();
                       onRemoveMissing(item.id);
                     }}
-                    className="rounded p-1 text-faint opacity-0 transition-opacity hover:text-alert group-hover:opacity-100"
+                    className="rounded p-1 text-faint opacity-100 transition-opacity hover:text-alert sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -562,7 +569,13 @@ export function ClarifyView({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[color:var(--accent-line)] bg-surface overflow-hidden">
+        <ProjectPassport
+          projectTitle={projectTitle || 'Untitled project'}
+          analysis={analysis}
+          dependencies={dependencies}
+        />
+
+        <section className="interactive-card reveal reveal-4 rounded-2xl border border-[color:var(--accent-line)] bg-surface overflow-hidden">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--accent-line)] bg-[color:var(--accent-tint)] px-4 py-3">
             <div className="flex items-center gap-2">
               <GitBranch className="h-4 w-4 text-accent-strong" />
@@ -580,6 +593,47 @@ export function ClarifyView({
           <p className="px-4 pt-3 text-[11px] text-muted">
             Downstream technical, content, and compliance prerequisites implied by confirmed requirements.
           </p>
+
+          {dependencies.length > 0 && (
+            <div className="mx-4 mt-3 rounded-xl border border-line bg-surface2/75 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-medium text-ink">Dependency resolution progress</span>
+                <span className="font-mono text-muted">
+                  {depPercent}% met ({metDepCount} met · {unclearDepCount} unclear · {missingDepCount} missing)
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Dependency resolution progress"
+                aria-valuenow={depPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-surface"
+              >
+                {metDepCount > 0 && (
+                  <div
+                    className="h-full bg-[var(--ok-dot)] transition-[width] duration-500"
+                    style={{ width: `${(metDepCount / dependencies.length) * 100}%` }}
+                    title={`Met: ${metDepCount}`}
+                  />
+                )}
+                {unclearDepCount > 0 && (
+                  <div
+                    className="h-full bg-[var(--warn-dot)] transition-[width] duration-500"
+                    style={{ width: `${(unclearDepCount / dependencies.length) * 100}%` }}
+                    title={`Needs clarity: ${unclearDepCount}`}
+                  />
+                )}
+                {missingDepCount > 0 && (
+                  <div
+                    className="h-full bg-[var(--alert-dot)] transition-[width] duration-500"
+                    style={{ width: `${(missingDepCount / dependencies.length) * 100}%` }}
+                    title={`Missing: ${missingDepCount}`}
+                  />
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-2.5 p-4 sm:grid-cols-2">
             {dependencies.length === 0 && (

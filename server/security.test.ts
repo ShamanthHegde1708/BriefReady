@@ -69,6 +69,10 @@ describe('Security & source-protection controls', () => {
       '/server/data/briefready.json',
       '/src/App.tsx',
       '/package.json',
+      '/vercel.json',
+      '/render.yaml',
+      '/README.md',
+      '/start-briefready.bat',
       '/assets/index.js.map',
     ];
     for (const path of probes) {
@@ -173,5 +177,63 @@ describe('Security & source-protection controls', () => {
     expect(Object.prototype.hasOwnProperty.call(polluted, '__proto__')).toBe(false);
     expect(Object.prototype.hasOwnProperty.call(polluted, 'constructor')).toBe(false);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it('validates profile links and saves safe phone/social fields', async () => {
+    const badGithub = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Security Tester',
+        email: 'sec@studio.test',
+        github: 'javascript:alert(1)',
+      }),
+    });
+    expect(badGithub.status).toBe(400);
+
+    const badLinkedin = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Security Tester',
+        email: 'sec@studio.test',
+        linkedin: 'https://evil.example/in/bob',
+      }),
+    });
+    expect(badLinkedin.status).toBe(400);
+
+    const badPortfolio = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Security Tester',
+        email: 'sec@studio.test',
+        portfolio: 'javascript:alert(1)',
+      }),
+    });
+    expect(badPortfolio.status).toBe(400);
+
+    const goodProfile = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Security Tester',
+        email: 'sec@studio.test',
+        phone: '+1 555 0100',
+        github: 'octocat',
+        linkedin: 'security-tester',
+        portfolio: 'jordan.design',
+        portfolioName: 'Jordan Studio',
+      }),
+    });
+    expect(goodProfile.status).toBe(200);
+    const json = await goodProfile.json();
+    expect(json.user).toMatchObject({
+      phone: '+1 555 0100',
+      github: 'https://github.com/octocat',
+      linkedin: 'https://linkedin.com/in/security-tester',
+      portfolio: 'https://jordan.design',
+      portfolioName: 'Jordan Studio',
+    });
   });
 });

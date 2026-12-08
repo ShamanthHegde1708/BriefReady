@@ -402,15 +402,15 @@ export function EmailComposer({
         className="slide-panel relative flex h-full w-full max-w-[43rem] flex-col border-l border-line bg-canvas/85 backdrop-blur-2xl"
         aria-label="Email composer"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-line bg-surface/70 px-5 py-4 backdrop-blur-xl">
-          <div>
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-surface/70 px-4 py-3.5 backdrop-blur-xl sm:px-5 sm:py-4">
+          <div className="min-w-0">
             <p className="eyebrow">Client Connect</p>
-            <h2 className="mt-1 text-xl text-ink">{isSent ? 'Sent client email' : 'Draft email to client'}</h2>
+            <h2 className="mt-1 text-lg text-ink sm:text-xl">{isSent ? 'Sent client email' : 'Draft email to client'}</h2>
             <p className="mt-0.5 text-[11px] text-faint">
               From unanswered questions to meaningful conversations.
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {!isSent && (
               <button
                 type="button"
@@ -725,7 +725,7 @@ export function EmailComposer({
           </div>
         </div>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3.5">
+        <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3 sm:px-5 sm:py-3.5">
           {isSent ? (
             <button type="button" onClick={duplicateAsDraft} disabled={saving} className="btn btn-secondary btn-sm">
               {saving ? <Spinner /> : <Copy className="h-3.5 w-3.5" />}

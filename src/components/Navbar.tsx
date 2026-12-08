@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { Wordmark } from './Brand';
+import { CursorCustomizerButton } from './CursorCustomizer';
 import { ThemeToggle } from './ThemeToggle';
 
 const LINKS = [
@@ -34,19 +35,20 @@ export function Navbar() {
           : 'border-b border-transparent bg-canvas/25 backdrop-blur-md'
       }`}
     >
-      <div className="mx-auto flex h-[4.5rem] max-w-[78rem] items-center gap-6 px-5 sm:px-8">
+      <div className="mx-auto flex h-[4.5rem] max-w-[78rem] items-center gap-3 px-4 sm:gap-6 sm:px-8">
         <Wordmark to="/" className="h-8" />
 
         <nav className="ml-4 hidden items-center gap-7 text-[0.8125rem] font-medium text-muted lg:flex">
           {LINKS.map((link) => (
-            <Link key={link.href} to={link.href} className="transition-colors hover:text-ink">
+            <Link key={link.href} to={link.href} className="nav-link-reactive transition-colors hover:text-ink">
               {link.label}
             </Link>
           ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-2.5">
-          <div className="hidden sm:block">
+          <div className="hidden items-center gap-2 sm:flex">
+            <CursorCustomizerButton />
             <ThemeToggle />
           </div>
 
@@ -57,7 +59,7 @@ export function Navbar() {
             </Link>
           ) : (
             <>
-              <Link to="/login" className="hidden rounded-full px-3 py-2 text-[0.8125rem] font-medium text-muted transition-colors hover:text-ink sm:inline-flex">
+              <Link to="/login" className="nav-link-reactive hidden rounded-full px-3 py-2 text-[0.8125rem] font-medium text-muted transition-colors hover:text-ink sm:inline-flex">
                 Login
               </Link>
               <Link to="/register" className="btn btn-primary btn-sm">
@@ -79,7 +81,7 @@ export function Navbar() {
       </div>
 
       {open && (
-        <div className="fade-in border-t border-line bg-surface/75 px-5 py-4 backdrop-blur-2xl lg:hidden">
+        <div className="fade-in max-h-[calc(100vh-4.5rem)] overflow-y-auto border-t border-line bg-surface/85 px-4 py-4 backdrop-blur-2xl sm:px-5 lg:hidden">
           <div className="flex flex-col gap-1">
             {LINKS.map((link) => (
               <Link
@@ -91,9 +93,20 @@ export function Navbar() {
                 {link.label}
               </Link>
             ))}
-            <Link to={user ? '/dashboard' : '/login'} className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface2">
-              {user ? 'Dashboard' : 'Login'}
-            </Link>
+            {user ? (
+              <>
+                <Link to="/dashboard" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface2">
+                  Dashboard
+                </Link>
+                <Link to="/profile" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface2">
+                  Profile &amp; Business Card
+                </Link>
+              </>
+            ) : (
+              <Link to="/login" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-surface2">
+                Login
+              </Link>
+            )}
             <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
               <span className="text-xs text-muted">Appearance</span>
               <ThemeToggle />

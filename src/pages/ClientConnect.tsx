@@ -268,9 +268,9 @@ export function ClientConnect() {
           {visible.map((email) => {
             const meta = EMAIL_STATUS[email.status] ?? EMAIL_STATUS.draft;
             return (
-              <li key={email.id} className="rounded-2xl border border-line bg-surface px-4 py-3.5 transition-colors hover:border-linestrong">
+              <li key={email.id} className="interactive-card interactive-tilt group rounded-2xl border border-line bg-surface px-4 py-3.5">
                 <div className="flex flex-wrap items-start gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface2 text-accent-strong">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface2 text-accent-strong transition-transform duration-200 group-hover:scale-105">
                     {email.status === 'sent' ? <Check className="h-4 w-4 text-ok" /> : <Mail className="h-4 w-4" />}
                   </span>
 

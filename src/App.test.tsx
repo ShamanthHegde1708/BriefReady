@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { MemoryRouter } from 'react-router-dom';
 
 function memoryStorage() {
   const store = new Map<string, string>();
@@ -75,7 +77,10 @@ describe('BriefReady experience', () => {
     expect(screen.getAllByText('Confirmed').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Unclear').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Missing').length).toBeGreaterThan(0);
+    expect(screen.getByText('Project Passport')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: /Project readiness breakdown/i })).toBeTruthy();
     expect(screen.getByText('Requirement dependencies')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: /Dependency resolution progress/i })).toBeTruthy();
     expect(screen.getByText(/Everything here was explicitly written by the client/)).toBeTruthy();
 
     await act(async () => {
@@ -124,6 +129,7 @@ describe('BriefReady experience', () => {
       'Scope Changes',
       'Version History',
       'Proposals',
+      'Profile',
       'Settings & Themes',
     ]);
 
@@ -168,6 +174,31 @@ describe('BriefReady experience', () => {
       expect(sections.map((el) => el.getAttribute('data-state'))).toEqual(['above', 'active', 'below', 'below']);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('shows a themed 404 error page for unknown routes and catches runtime errors with ErrorBoundary', () => {
+    window.history.pushState({}, '', '/missing-route-check');
+    render(<App />);
+    expect(screen.getByText(/We couldn't find that page/i)).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'BriefReady' }).tagName.toLowerCase()).toBe('svg');
+
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Crash = () => {
+      throw new Error('Synthetic render failure');
+    };
+    try {
+      render(
+        <MemoryRouter>
+          <ErrorBoundary>
+            <Crash />
+          </ErrorBoundary>
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('An unexpected error occurred.')).toBeTruthy();
+      expect(screen.getByText('Synthetic render failure')).toBeTruthy();
+    } finally {
+      consoleSpy.mockRestore();
     }
   });
 });

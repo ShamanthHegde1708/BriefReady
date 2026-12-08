@@ -1,10 +1,11 @@
 import { ArrowRight, Check, FileText, MessageSquareQuote, ShieldCheck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Footer } from '../components/Footer';
 import { BeforeAfter } from '../components/landing/BeforeAfter';
 import { Bento } from '../components/landing/Bento';
 import { Closing } from '../components/landing/Closing';
+import { cursorCardProps, shouldAnimateCursor } from '../components/landing/cursorMotion';
 import { Hero } from '../components/landing/Hero';
 import { Navbar } from '../components/Navbar';
 
@@ -40,6 +41,7 @@ function deriveDesktopStates(activeIdx: number): SectionState[] {
 
 export function Landing() {
   const location = useLocation();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
   const activeIndexRef = useRef(0);
   const stepLockUntilRef = useRef(0);
@@ -207,8 +209,77 @@ export function Landing() {
     sectionRefs.current[index] = node;
   };
 
+  useEffect(() => {
+    if (!shouldAnimateCursor()) return;
+    const root = rootRef.current;
+    if (!root) return;
+
+    const target = { cx: 0, cy: 0, px: 50, py: 40 };
+    const current = { cx: 0, cy: 0, px: 50, py: 40 };
+    let rafId = 0;
+
+    const tick = () => {
+      rafId = 0;
+      const ease = 0.12;
+      current.cx += (target.cx - current.cx) * ease;
+      current.cy += (target.cy - current.cy) * ease;
+      current.px += (target.px - current.px) * ease;
+      current.py += (target.py - current.py) * ease;
+
+      root.style.setProperty('--cx', current.cx.toFixed(4));
+      root.style.setProperty('--cy', current.cy.toFixed(4));
+      root.style.setProperty('--cursor-x', `${current.px.toFixed(2)}%`);
+      root.style.setProperty('--cursor-y', `${current.py.toFixed(2)}%`);
+
+      const settled =
+        Math.abs(target.cx - current.cx) < 0.001 &&
+        Math.abs(target.cy - current.cy) < 0.001 &&
+        Math.abs(target.px - current.px) < 0.05 &&
+        Math.abs(target.py - current.py) < 0.05;
+
+      if (!settled) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const startTick = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(tick);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      const w = Math.max(window.innerWidth, 1);
+      const h = Math.max(window.innerHeight, 1);
+      const nx = Math.max(0, Math.min(1, e.clientX / w));
+      const ny = Math.max(0, Math.min(1, e.clientY / h));
+      target.cx = (nx - 0.5) * 2;
+      target.cy = (ny - 0.5) * 2;
+      target.px = nx * 100;
+      target.py = ny * 100;
+      startTick();
+    };
+
+    const handleReset = () => {
+      target.cx = 0;
+      target.cy = 0;
+      target.px = 50;
+      target.py = 40;
+      startTick();
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('mouseleave', handleReset);
+    window.addEventListener('blur', handleReset);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('mouseleave', handleReset);
+      window.removeEventListener('blur', handleReset);
+    };
+  }, []);
+
   return (
-    <div className="relative min-h-screen lg:h-screen lg:overflow-hidden">
+    <div ref={rootRef} className="relative min-h-screen lg:h-screen lg:overflow-hidden">
       {/* Stationary fixed canvas — only gradient colors morph smoothly via CSS @property */}
       <div
         aria-hidden="true"
@@ -257,7 +328,12 @@ export function Landing() {
                   const Icon = principle.icon;
                   const delayClass = index === 1 ? 'landing-text-d1' : index === 2 ? 'landing-text-d2' : '';
                   return (
-                    <div key={principle.title} className="flex items-start gap-3 rounded-2xl border border-line/60 bg-surface/55 p-3.5 backdrop-blur-md lg:p-3">
+                    <div
+                      key={principle.title}
+                      {...cursorCardProps}
+                      style={{ '--drift-x': `${(index - 1) * -2}px`, '--drift-y': '-2px' } as CSSProperties}
+                      className="cursor-card flex items-start gap-3 rounded-2xl border border-line/60 bg-surface/55 p-3.5 backdrop-blur-md hover:border-[color:var(--accent-line)] lg:p-3"
+                    >
                       <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface/80 text-accent-strong">
                         <Icon className="h-3.5 w-3.5" />
                       </span>
@@ -289,7 +365,12 @@ export function Landing() {
           <div className="landing-inner">
             <section>
               <div className="mx-auto max-w-[78rem] px-5 pt-6 sm:px-8 lg:pt-2">
-                <div className="flex flex-col gap-5 rounded-2xl border border-line/60 bg-surface/55 px-5 py-5 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between sm:px-7 lg:py-3.5">
+                <div
+                  {...cursorCardProps}
+                  data-card-tilted="false"
+                  style={{ '--drift-x': '-3px', '--drift-y': '-2px' } as CSSProperties}
+                  className="cursor-card flex flex-col gap-5 rounded-2xl border border-line/60 bg-surface/55 px-5 py-5 backdrop-blur-md hover:border-[color:var(--accent-line)] sm:flex-row sm:items-center sm:justify-between sm:px-7 lg:py-3.5"
+                >
                   <div className="landing-text flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted">
                     <span className="inline-flex items-center gap-1.5">
                       <Check className="h-3.5 w-3.5 text-ok" /> Accounts and briefs isolated per user

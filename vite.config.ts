@@ -10,12 +10,12 @@ export default defineConfig(({ mode }) => ({
   },
   esbuild: {
     legalComments: 'none',
-    drop: mode === 'production' ? ['debugger'] : [],
+    drop: mode === 'production' ? ['debugger', 'console'] : [],
   },
   server: {
     fs: {
       strict: true,
-      deny: ['.env', '.env.*', 'server/**', '**/server/data/**', '*.key', '*.pem'],
+      deny: ['.env', '.env.*', 'server/**', 'api/**', '**/server/data/**', '*.key', '*.pem', 'vercel.json', 'render.yaml'],
     },
     proxy: {
       '/api': {

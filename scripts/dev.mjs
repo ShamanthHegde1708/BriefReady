@@ -12,7 +12,7 @@ const children = [];
 function run(name, command, args) {
   const child = spawn(command, args, {
     cwd: root,
-    stdio: 'inherit',
+    stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, FORCE_COLOR: '1' },
   });
   child.on('exit', (code, signal) => {
@@ -46,4 +46,12 @@ if (!existsSync(tsxBin)) {
 }
 
 run('api', process.execPath, [tsxBin, 'watch', 'server/index.ts']);
-run('web', process.execPath, [resolve(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1', '--port', '5173']);
+run('web', process.execPath, [
+  resolve(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+  '--host',
+  '127.0.0.1',
+  '--port',
+  '5173',
+  '--clearScreen',
+  'false',
+]);

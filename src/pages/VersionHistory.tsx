@@ -84,7 +84,7 @@ export function VersionHistory() {
             const revisions = parseRevisions(brief);
             const meta = BRIEF_STATUS[brief.status] ?? BRIEF_STATUS.draft;
             return (
-              <article key={brief.id} className="rounded-[22px] border border-line bg-surface p-5 sm:p-6">
+              <article key={brief.id} className="interactive-card reveal rounded-[22px] border border-line bg-surface p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -115,7 +115,7 @@ export function VersionHistory() {
 
                 <ol className="mt-4 space-y-2.5 border-l-2 border-line pl-4">
                   {revisions.map((rev, idx) => (
-                    <li key={rev.version} className="relative rounded-xl border border-line bg-surface2/55 p-3">
+                    <li key={rev.version} className="interactive-card relative rounded-xl border border-line bg-surface2/55 p-3 transition-transform duration-200 hover:translate-x-0.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-[10px] font-semibold text-accent-strong">
                           {rev.version} · {rev.label}

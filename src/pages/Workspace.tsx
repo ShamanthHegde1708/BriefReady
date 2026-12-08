@@ -25,6 +25,7 @@ import { applyClientReply } from '../engine/replyProcessor';
 import { DEFAULT_SAMPLE_REQUEST, SAMPLE_REQUEST_PRESETS } from '../engine/sampleData';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { generateEmailDraft } from '../lib/emailDraft';
 import { BRIEF_STATUS, relativeTime } from '../lib/format';
 import {
   briefSavePayload,
@@ -45,6 +46,21 @@ import type {
   MissingDecision,
   UnclearRequirement,
 } from '../types';
+
+const BRIEF_READY_MESSAGES = [
+  'Brief created. Ready to go!',
+  'Brief successfully generated.',
+  'Your brief is ready.',
+  'Clarity achieved.',
+  'Brief ready. Next step awaits.',
+  'Successfully crafted.',
+  'From request to clarity.',
+  "Brief complete. You're all set.",
+] as const;
+
+function pickBriefReadyMessage(): string {
+  return BRIEF_READY_MESSAGES[Math.floor(Math.random() * BRIEF_READY_MESSAGES.length)] ?? BRIEF_READY_MESSAGES[0];
+}
 
 const STEPS = [
   { id: 1, label: 'Understand', caption: 'Paste the request' },
@@ -79,6 +95,11 @@ export function Workspace() {
   const [emailConfigured, setEmailConfigured] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [activeEmail, setActiveEmail] = useState<EmailRecord | null>(null);
+  const [generatedReplyDraft, setGeneratedReplyDraft] = useState<{
+    subject: string;
+    body: string;
+    record?: EmailRecord;
+  } | null>(null);
 
   const briefIdRef = useRef<string | null>(null);
   const hydratedRef = useRef(false);
@@ -101,6 +122,7 @@ export function Workspace() {
     setUpdatedAt(null);
     setEmails([]);
     setActiveEmail(null);
+    setGeneratedReplyDraft(null);
     setError(null);
     setStep(1);
     setHydrating(false);
@@ -280,8 +302,9 @@ export function Workspace() {
       setQuestions(result.questions);
       setTitle((prev) => (prev.trim() ? prev : defaultBriefTitle(result)));
       setActiveId(result.confirmed[0]?.id ?? result.unclear[0]?.id ?? result.missing[0]?.id ?? null);
+      setGeneratedReplyDraft(null);
       setStep(2);
-      notify('Analysis complete. Every confirmed item is tied to a client quote.');
+      notify(pickBriefReadyMessage());
     }, 380);
   };
 
@@ -331,6 +354,70 @@ export function Workspace() {
     setDeliverables(result.deliverables);
     setPending(result.pendingDeliverables);
     setQuestions(result.analysis.questions);
+
+    const changed =
+      result.resolvedUnclear.length + result.resolvedMissing.length + result.addedConfirmed.length > 0;
+    const needsEmail = changed || result.analysis.questions.length > 0;
+
+    if (needsEmail) {
+      const latestEmail = emails[0];
+      const nextDraft = generateEmailDraft(result.analysis, {
+        tone: 'professional',
+        length: 'balanced',
+        clientName: latestEmail?.clientName,
+        senderName: user?.name,
+        projectTitle: title || undefined,
+      });
+      setGeneratedReplyDraft(nextDraft);
+
+      if (user) {
+        void (async () => {
+          try {
+            let targetBriefId = briefIdRef.current;
+            if (!targetBriefId) {
+              const createdBrief = await api<{ brief: BriefRecord }>('/briefs', {
+                method: 'POST',
+                body: JSON.stringify(
+                  briefSavePayload({
+                    title: title || 'Untitled project',
+                    originalRequest: result.analysis.originalRequest,
+                    analysis: result.analysis,
+                    briefSections: result.analysis.briefSections,
+                    deliverables: result.deliverables,
+                    pendingDeliverables: result.pendingDeliverables,
+                    questions: result.analysis.questions,
+                  }),
+                ),
+              });
+              targetBriefId = createdBrief.brief.id;
+              briefIdRef.current = targetBriefId;
+              setBriefId(targetBriefId);
+              setUpdatedAt(createdBrief.brief.updatedAt);
+            }
+
+            const savedDraft = await api<{ email: EmailRecord }>('/emails', {
+              method: 'POST',
+              body: JSON.stringify({
+                briefId: targetBriefId,
+                projectTitle: title || 'Untitled project',
+                to: latestEmail?.to ?? '',
+                clientName: latestEmail?.clientName ?? '',
+                subject: nextDraft.subject,
+                body: nextDraft.body,
+                tone: 'professional',
+                length: 'balanced',
+                attachBrief: true,
+              }),
+            });
+            setEmails((prev) => [savedDraft.email, ...prev.filter((item) => item.id !== savedDraft.email.id)]);
+            setGeneratedReplyDraft({ ...nextDraft, record: savedDraft.email });
+          } catch {
+            /* keep local preview draft if server draft save fails */
+          }
+        })();
+      }
+    }
+
     notify(result.summary);
     return result;
   };
@@ -498,7 +585,7 @@ export function Workspace() {
       </div>
 
       {/* Progress */}
-      <div className="rounded-2xl border border-line bg-surface p-2">
+      <div className="interactive-card rounded-2xl border border-line bg-surface p-2">
         <ol className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
           {STEPS.map((item, index) => {
             const active = step === item.id;
@@ -511,12 +598,12 @@ export function Workspace() {
                   onClick={() => !disabled && setStep(item.id)}
                   disabled={disabled}
                   aria-current={active ? 'step' : undefined}
-                  className={`flex w-full min-w-0 items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors sm:gap-2.5 sm:px-2.5 ${
+                  className={`flex w-full min-w-0 items-center gap-2 rounded-xl px-2 py-2 text-left transition-all duration-200 active:scale-[0.98] sm:gap-2.5 sm:px-2.5 ${
                     active
-                      ? 'bg-accent-tint'
+                      ? 'bg-accent-tint shadow-[0_2px_10px_-6px_var(--accent-line)]'
                       : disabled
                         ? 'opacity-45'
-                        : 'hover:bg-surface2'
+                        : 'hover:-translate-y-0.5 hover:bg-surface2'
                   }`}
                 >
                   <span
@@ -555,7 +642,7 @@ export function Workspace() {
       {/* STEP 1 — Understand */}
       {step === 1 && (
         <div className="fade-in grid gap-4 lg:grid-cols-12">
-          <section className="lg:col-span-8 rounded-[22px] border border-line bg-surface p-5 sm:p-7">
+          <section className="interactive-card lg:col-span-8 rounded-[22px] border border-line bg-surface p-5 sm:p-7">
             <p className="eyebrow">Step 01 · Understand</p>
             <h1 className="mt-2 text-[1.8rem] leading-tight text-ink sm:text-[2.1rem]">Let&apos;s understand your project.</h1>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
@@ -570,7 +657,7 @@ export function Workspace() {
                   key={preset.id}
                   type="button"
                   onClick={() => setDraftText(preset.text)}
-                  className="rounded-full border border-line bg-surface2 px-2.5 py-1 text-[11px] text-muted transition-colors hover:border-linestrong hover:text-ink"
+                  className="rounded-full border border-line bg-surface2 px-2.5 py-1 text-[11px] text-muted transition-all hover:-translate-y-0.5 hover:border-linestrong hover:text-ink active:scale-[0.97]"
                 >
                   {preset.label}
                 </button>
@@ -578,7 +665,7 @@ export function Workspace() {
               <button
                 type="button"
                 onClick={() => setDraftText(DEFAULT_SAMPLE_REQUEST)}
-                className="ml-auto inline-flex items-center gap-1 rounded-full border border-[color:var(--accent-line)] bg-[color:var(--accent-tint)] px-2.5 py-1 text-[11px] font-medium text-accent-strong"
+                className="ml-auto inline-flex items-center gap-1 rounded-full border border-[color:var(--accent-line)] bg-[color:var(--accent-tint)] px-2.5 py-1 text-[11px] font-medium text-accent-strong transition-all hover:-translate-y-0.5 active:scale-[0.97]"
               >
                 <Wand2 className="h-3 w-3" /> Example request
               </button>
@@ -694,6 +781,7 @@ export function Workspace() {
             </p>
           </div>
           <ClarifyView
+            projectTitle={title || defaultBriefTitle(analysis)}
             analysis={analysis}
             activeId={activeId}
             onActiveChange={setActiveId}
@@ -801,6 +889,7 @@ export function Workspace() {
             onSelectEmail={(email) => openComposer(email)}
             onApplyReply={handleApplyReply}
             onResolveQuestion={handleResolveQuestion}
+            generatedDraft={generatedReplyDraft}
             emails={emails}
             emailConfigured={emailConfigured}
             canSend={Boolean(user)}

@@ -11,16 +11,18 @@ import {
   Menu,
   Palette,
   Settings,
+  UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
-import { initials } from '../lib/format';
 import { AppearanceDrawer } from './AppearanceStudio';
 import { Wordmark } from './Brand';
+import { CursorCustomizerButton } from './CursorCustomizer';
 import { ThemeToggle } from './ThemeToggle';
+import { ProfileAvatar } from './ui';
 
 const NAV = [
   { to: '/workspace', label: 'Create New Brief', icon: FilePlus2, end: true },
@@ -29,6 +31,7 @@ const NAV = [
   { to: '/scope-changes', label: 'Scope Changes', icon: GitCompare },
   { to: '/version-history', label: 'Version History', icon: History },
   { to: '/proposals', label: 'Proposals', icon: FileCheck2 },
+  { to: '/profile', label: 'Profile', icon: UserRound },
   { to: '/settings', label: 'Settings & Themes', icon: Settings },
 ];
 
@@ -70,7 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
               title={compact ? item.label : undefined}
             >
-              <Icon className="h-[1.05rem] w-[1.05rem] shrink-0" />
+              <Icon className="h-[1.05rem] w-[1.05rem] shrink-0 transition-transform duration-200 group-hover:scale-110" />
               {!compact && <span className="truncate">{item.label}</span>}
             </NavLink>
           );
@@ -79,15 +82,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="space-y-2 border-t border-line p-3">
         {!compact && user && (
-          <div className="mb-1 flex items-center gap-2.5 rounded-xl bg-surface2 px-2.5 py-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[11px] font-semibold text-accent-strong">
-              {initials(user.name)}
-            </span>
+          <Link
+            to="/profile"
+            className="mb-1 flex items-center gap-2.5 rounded-xl bg-surface2 px-2.5 py-2 transition-colors hover:bg-surface2/80"
+          >
+            <ProfileAvatar name={user.name} size="sm" />
             <div className="min-w-0">
               <p className="truncate text-xs font-medium text-ink">{user.name}</p>
               <p className="truncate text-[11px] text-faint">{user.email}</p>
             </div>
-          </div>
+          </Link>
         )}
         <div className={`flex items-center ${compact ? 'flex-col gap-2' : 'justify-between'}`}>
           {compact ? (
@@ -138,7 +142,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen">
+    <div className="relative min-h-screen">
+      <div aria-hidden="true" className="app-ambient-bg pointer-events-none fixed inset-0 -z-10" />
       <aside
         className={`fixed inset-y-0 left-0 z-30 hidden overflow-hidden border-r border-line bg-surface/60 backdrop-blur-2xl shadow-[0_12px_36px_-20px_var(--accent-line)] transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:block ${
           collapsed ? 'w-[4.75rem]' : 'w-[15.5rem]'
@@ -147,7 +152,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {sidebar(collapsed)}
       </aside>
 
-      <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${collapsed ? 'lg:pl-[4.75rem]' : 'lg:pl-[15.5rem]'}`}>
+      <div className={`min-w-0 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${collapsed ? 'lg:pl-[4.75rem]' : 'lg:pl-[15.5rem]'}`}>
         <header className="sticky top-0 z-20 flex h-[4.5rem] items-center gap-3 border-b border-line bg-canvas/55 px-4 backdrop-blur-2xl transition-colors duration-300 sm:px-7">
           <button
             type="button"
@@ -161,6 +166,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Wordmark className="h-7" />
           </Link>
           <div className="ml-auto flex items-center gap-2">
+            <div className="hidden sm:block">
+              <CursorCustomizerButton />
+            </div>
             <Link to="/workspace" className="btn btn-primary btn-sm hidden sm:inline-flex">
               <FilePlus2 className="h-3.5 w-3.5" />
               New brief
@@ -169,9 +177,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <ThemeToggle compact />
             </div>
             {user && (
-              <span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold text-accent-strong">
-                {initials(user.name)}
-              </span>
+              <Link
+                to="/profile"
+                aria-label="Open profile"
+                title="Profile & business card"
+                className="rounded-full transition-transform duration-200 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                <ProfileAvatar name={user.name} size="md" bordered />
+              </Link>
             )}
           </div>
         </header>

@@ -1,9 +1,10 @@
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { db, mutate, newId, syncDb } from './db.js';
-import type { BriefRecord, EmailRecord, UserMailConfig } from './db.js';
+import type { BriefRecord, DbShape, EmailRecord, UserMailConfig, UserRecord } from './db.js';
 import { loadEnv } from './env.js';
 import { mailConfig, sendMail, verifySmtpConfig } from './mailer.js';
 import {
@@ -90,11 +91,12 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return out;
 }
 
-function setSessionCookie(req: Request, res: Response, token: string, days: number) {
+function setSessionCookie(req: Request, res: Response, token: string, duration: number | 'indefinite') {
   const secure = isHttpsRequest(req);
+  const maxAge = duration === 'indefinite' ? 400 * 86400 : duration * 86400;
   res.setHeader(
     'Set-Cookie',
-    `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86400}${
+    `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${
       secure ? '; Secure' : ''
     }`,
   );
@@ -172,7 +174,7 @@ async function findUserBySession(req: Request) {
   const state = db();
   const session = state.sessions.find((s) => s.tokenHash === hashed);
   if (!session) return null;
-  if (new Date(session.expiresAt).getTime() < Date.now()) {
+  if (!session.persistent && new Date(session.expiresAt).getTime() < Date.now()) {
     await mutate((s) => {
       s.sessions = s.sessions.filter((item) => item.tokenHash !== hashed);
     });
@@ -180,7 +182,7 @@ async function findUserBySession(req: Request) {
   }
   const user = state.users.find((u) => u.id === session.userId);
   if (!user) return null;
-  return { id: user.id, name: user.name, email: user.email };
+  return { id: user.id, name: user.name, email: user.email, persistent: Boolean(session.persistent), token };
 }
 
 async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
@@ -189,12 +191,116 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
     res.status(401).json({ error: 'Please sign in to continue.' });
     return;
   }
-  req.user = user;
+  req.user = { id: user.id, name: user.name, email: user.email };
   next();
 }
 
-function publicUser(user: { id: string; name: string; email: string; createdAt: string }) {
-  return { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt };
+function publicUser(user: UserRecord) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone ?? '',
+    github: user.github ?? '',
+    linkedin: user.linkedin ?? '',
+    portfolio: user.portfolio ?? '',
+    portfolioName: user.portfolioName ?? '',
+    twoFactorEnabled: Boolean(user.twoFactorEnabled),
+    createdAt: user.createdAt,
+  };
+}
+
+function appendUserSession(state: DbShape, userId: string, token: string, duration: number | 'indefinite') {
+  const now = Date.now();
+  state.sessions = state.sessions.filter((s) => s.persistent || new Date(s.expiresAt).getTime() > now);
+  const userSessions = state.sessions.filter((s) => s.userId === userId);
+  if (userSessions.length >= 10) {
+    const oldestHash = userSessions[0]?.tokenHash;
+    state.sessions = state.sessions.filter((s) => s.tokenHash !== oldestHash);
+  }
+  const persistent = duration === 'indefinite';
+  state.sessions.push({
+    tokenHash: hashToken(token),
+    userId,
+    createdAt: new Date().toISOString(),
+    expiresAt: persistent ? '2099-12-31T23:59:59.000Z' : new Date(now + duration * 86400_000).toISOString(),
+    persistent,
+  });
+}
+
+function maskEmailAddress(email: string): string {
+  const [local = '', domain = ''] = email.split('@');
+  if (!domain) return email;
+  const prefix = local.slice(0, Math.min(2, local.length));
+  return `${prefix}***@${domain}`;
+}
+
+function normalizeSocialLink(raw: unknown, kind: 'github' | 'linkedin'): { ok: true; value: string } | { ok: false; error: string } {
+  const value = cleanText(raw, 200).trim();
+  if (!value) return { ok: true, value: '' };
+  if (/^(?:javascript|data|vbscript):/i.test(value)) {
+    return { ok: false, error: `Enter a valid ${kind === 'github' ? 'GitHub' : 'LinkedIn'} username or https:// URL.` };
+  }
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const parsed = new URL(value);
+      const host = parsed.hostname.toLowerCase();
+      const validHost =
+        kind === 'github'
+          ? host === 'github.com' || host === 'www.github.com'
+          : host === 'linkedin.com' || host.endsWith('.linkedin.com');
+      if (!validHost) {
+        return { ok: false, error: `Please enter a ${kind === 'github' ? 'github.com' : 'linkedin.com'} link or handle.` };
+      }
+      return { ok: true, value: `https://${host}${parsed.pathname}${parsed.search}`.replace(/\/+$/, '') };
+    } catch {
+      return { ok: false, error: `Enter a valid ${kind === 'github' ? 'GitHub' : 'LinkedIn'} URL.` };
+    }
+  }
+  const handle = value.replace(/^@+/, '').replace(/^\/+|\/+$/g, '');
+  if (!/^[a-zA-Z0-9._/-]{1,100}$/.test(handle)) {
+    return { ok: false, error: `Enter a valid ${kind === 'github' ? 'GitHub' : 'LinkedIn'} username or URL.` };
+  }
+  if (kind === 'github') {
+    return { ok: true, value: `https://github.com/${handle.replace(/^github\.com\//i, '')}` };
+  }
+  const stripped = handle.replace(/^(?:www\.)?linkedin\.com\//i, '').replace(/^in\//i, '');
+  return { ok: true, value: `https://linkedin.com/in/${stripped}` };
+}
+
+function normalizePortfolioUrl(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  const value = cleanText(raw, 300).trim();
+  if (!value) return { ok: true, value: '' };
+  if (/^(?:javascript|data|vbscript):/i.test(value) || /\s/.test(value)) {
+    return { ok: false, error: 'Enter a valid portfolio website URL (for example https://yoursite.com).' };
+  }
+  const candidate = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    const parsed = new URL(candidate);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      !host ||
+      !host.includes('.') ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return { ok: false, error: 'Enter a valid public portfolio website URL (for example https://yoursite.com).' };
+    }
+    return { ok: true, value: parsed.toString().replace(/\/+$/, '') };
+  } catch {
+    return { ok: false, error: 'Enter a valid portfolio website URL (for example https://yoursite.com).' };
+  }
+}
+
+function constantTimeHexMatch(aHex: string, bHex: string): boolean {
+  try {
+    const a = Buffer.from(aHex, 'hex');
+    const b = Buffer.from(bHex, 'hex');
+    return a.length === b.length && timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
 }
 
 /* ------------------------------------------------------------------ auth */
@@ -246,12 +352,7 @@ app.post('/api/auth/register', async (req, res) => {
   const token = randomToken();
   await mutate((state) => {
     state.users.push(user);
-    state.sessions.push({
-      tokenHash: hashToken(token),
-      userId: user.id,
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
-    });
+    appendUserSession(state, user.id, token, 30);
   });
   setSessionCookie(req, res, token, 30);
   res.status(201).json({ user: publicUser(user) });
@@ -272,25 +373,386 @@ app.post('/api/auth/login', async (req, res) => {
     return;
   }
 
+  if (user.twoFactorEnabled) {
+    const config = mailConfig(user.mailConfig);
+    if (!config.configured) {
+      res.status(503).json({
+        error: 'Email delivery is not configured to send your 2-factor verification code.',
+      });
+      return;
+    }
+    const code = String(randomInt(100000, 1000000));
+    const challengeToken = randomToken();
+    const tokenHash = hashToken(challengeToken);
+    const codeHash = hashToken(`${challengeToken}:${code}`);
+    const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+
+    await mutate((state) => {
+      const now = Date.now();
+      state.twoFactorChallenges = state.twoFactorChallenges.filter(
+        (c) => new Date(c.expiresAt).getTime() > now && c.userId !== user.id,
+      );
+      state.twoFactorChallenges.push({
+        tokenHash,
+        userId: user.id,
+        codeHash,
+        remember,
+        attempts: 0,
+        expiresAt,
+      });
+    });
+
+    const mailRes = await sendMail(
+      {
+        to: user.email,
+        subject: 'Your BriefReady sign-in code',
+        text: `Hi ${user.name},\n\nYour 6-digit BriefReady verification code is: ${code}\n\nThis code expires in 10 minutes. If you did not try to sign in, you can ignore this email and change your password.`,
+      },
+      user.mailConfig,
+    );
+    if (!mailRes.ok) {
+      await mutate((state) => {
+        state.twoFactorChallenges = state.twoFactorChallenges.filter((c) => c.tokenHash !== tokenHash);
+      });
+      res.status(502).json({
+        error: mailRes.error || 'Could not send the 2-factor verification email. Please try again.',
+      });
+      return;
+    }
+
+    res.json({
+      requiresTwoFactor: true,
+      challengeToken,
+      emailHint: maskEmailAddress(user.email),
+    });
+    return;
+  }
+
   const token = randomToken();
-  const days = remember ? 30 : 1;
+  const duration: number | 'indefinite' = remember ? 'indefinite' : 1;
+  await mutate((state) => {
+    appendUserSession(state, user.id, token, duration);
+  });
+  setSessionCookie(req, res, token, duration);
+  res.json({ user: publicUser(user) });
+});
+
+app.post('/api/auth/login/verify-2fa', async (req, res) => {
+  if (!rateLimit(`2fa-verify:${req.ip}`, 15, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many verification attempts. Please wait a few minutes.' });
+    return;
+  }
+  const challengeToken = cleanText(req.body?.challengeToken, 200).trim();
+  const code = cleanText(req.body?.code, 20).replace(/\s+/g, '');
+  if (!challengeToken || !/^\d{6}$/.test(code)) {
+    res.status(400).json({ error: 'Enter the 6-digit verification code from your email.' });
+    return;
+  }
+
+  const tokenHash = hashToken(challengeToken);
+  const challenge = db().twoFactorChallenges.find((c) => c.tokenHash === tokenHash);
+  if (!challenge || new Date(challenge.expiresAt).getTime() < Date.now()) {
+    await mutate((state) => {
+      state.twoFactorChallenges = state.twoFactorChallenges.filter((c) => c.tokenHash !== tokenHash);
+    });
+    res.status(401).json({ error: 'Verification code expired. Please sign in again.' });
+    return;
+  }
+
+  if (challenge.attempts >= 5) {
+    await mutate((state) => {
+      state.twoFactorChallenges = state.twoFactorChallenges.filter((c) => c.tokenHash !== tokenHash);
+    });
+    res.status(429).json({ error: 'Too many incorrect codes. Please sign in again.' });
+    return;
+  }
+
+  const expectedHash = hashToken(`${challengeToken}:${code}`);
+  if (!constantTimeHexMatch(expectedHash, challenge.codeHash)) {
+    await mutate((state) => {
+      const target = state.twoFactorChallenges.find((c) => c.tokenHash === tokenHash);
+      if (target) target.attempts += 1;
+    });
+    res.status(401).json({ error: 'That verification code is incorrect.' });
+    return;
+  }
+
+  const user = db().users.find((u) => u.id === challenge.userId);
+  if (!user) {
+    res.status(401).json({ error: 'Account not found. Please sign in again.' });
+    return;
+  }
+
+  const sessionToken = randomToken();
+  const duration: number | 'indefinite' = challenge.remember ? 'indefinite' : 1;
+  await mutate((state) => {
+    state.twoFactorChallenges = state.twoFactorChallenges.filter((c) => c.tokenHash !== tokenHash);
+    appendUserSession(state, user.id, sessionToken, duration);
+  });
+  setSessionCookie(req, res, sessionToken, duration);
+  res.json({ user: publicUser(user) });
+});
+
+app.post('/api/auth/login/resend-2fa', async (req, res) => {
+  if (!rateLimit(`2fa-resend:${req.ip}`, 5, 10 * 60_000)) {
+    res.status(429).json({ error: 'Please wait a few minutes before requesting another code.' });
+    return;
+  }
+  const challengeToken = cleanText(req.body?.challengeToken, 200).trim();
+  if (!challengeToken) {
+    res.status(400).json({ error: 'Verification session expired. Please sign in again.' });
+    return;
+  }
+  const tokenHash = hashToken(challengeToken);
+  const challenge = db().twoFactorChallenges.find((c) => c.tokenHash === tokenHash);
+  if (!challenge || new Date(challenge.expiresAt).getTime() < Date.now()) {
+    res.status(401).json({ error: 'Verification session expired. Please sign in again.' });
+    return;
+  }
+  const user = db().users.find((u) => u.id === challenge.userId);
+  if (!user) {
+    res.status(401).json({ error: 'Account not found.' });
+    return;
+  }
+
+  const code = String(randomInt(100000, 1000000));
+  const codeHash = hashToken(`${challengeToken}:${code}`);
+  const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+  await mutate((state) => {
+    const target = state.twoFactorChallenges.find((c) => c.tokenHash === tokenHash);
+    if (target) {
+      target.codeHash = codeHash;
+      target.attempts = 0;
+      target.expiresAt = expiresAt;
+    }
+  });
+
+  const mailRes = await sendMail(
+    {
+      to: user.email,
+      subject: 'Your new BriefReady sign-in code',
+      text: `Hi ${user.name},\n\nYour new 6-digit BriefReady verification code is: ${code}\n\nThis code expires in 10 minutes.`,
+    },
+    user.mailConfig,
+  );
+  if (!mailRes.ok) {
+    res.status(502).json({ error: mailRes.error || 'Could not resend the verification code.' });
+    return;
+  }
+  res.json({ ok: true, emailHint: maskEmailAddress(user.email) });
+});
+
+app.patch('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`profile:${req.user!.id}`, 30, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many profile updates. Please wait a moment.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const name = cleanText(req.body?.name, 120).trim();
+  const email = cleanText(req.body?.email, 320).trim().toLowerCase();
+  const phone = stripHeaderControlChars(cleanText(req.body?.phone, 40));
+
+  if (name.length < 2) {
+    res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
+    return;
+  }
+  if (!isValidEmail(email)) {
+    res.status(400).json({ error: 'Please enter a valid email address.' });
+    return;
+  }
+  if (phone && !/^[+()0-9.\s-]{5,35}$/.test(phone)) {
+    res.status(400).json({ error: 'Enter a valid phone number (digits, spaces, +, -, or parentheses).' });
+    return;
+  }
+
+  const githubCheck = normalizeSocialLink(req.body?.github, 'github');
+  if (!githubCheck.ok) {
+    res.status(400).json({ error: githubCheck.error });
+    return;
+  }
+  const linkedinCheck = normalizeSocialLink(req.body?.linkedin, 'linkedin');
+  if (!linkedinCheck.ok) {
+    res.status(400).json({ error: linkedinCheck.error });
+    return;
+  }
+  const portfolioCheck = normalizePortfolioUrl(req.body?.portfolio);
+  if (!portfolioCheck.ok) {
+    res.status(400).json({ error: portfolioCheck.error });
+    return;
+  }
+  const portfolioName = stripHeaderControlChars(cleanText(req.body?.portfolioName, 80)).trim();
+
+  if (db().users.some((u) => u.id !== userId && u.email === email)) {
+    res.status(409).json({ error: 'Another account already uses that email address.' });
+    return;
+  }
+
+  let updatedUser: UserRecord | null = null;
+  await mutate((state) => {
+    const target = state.users.find((u) => u.id === userId);
+    if (!target) return;
+    target.name = name;
+    target.email = email;
+    target.phone = phone;
+    target.github = githubCheck.value;
+    target.linkedin = linkedinCheck.value;
+    target.portfolio = portfolioCheck.value;
+    target.portfolioName = portfolioName;
+    updatedUser = { ...target };
+  });
+
+  if (!updatedUser) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  res.json({ user: publicUser(updatedUser) });
+});
+
+app.put('/api/auth/2fa', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`2fa-toggle:${req.user!.id}`, 20, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many security changes. Please wait a few minutes.' });
+    return;
+  }
+  const enabled = Boolean(req.body?.enabled);
+  const userRecord = db().users.find((u) => u.id === req.user!.id);
+  if (!userRecord) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  if (enabled && !mailConfig(userRecord.mailConfig).configured) {
+    res.status(400).json({
+      error: 'Configure email delivery in Settings first before enabling 2-factor email authentication.',
+    });
+    return;
+  }
+
+  let updatedUser: UserRecord | null = null;
+  await mutate((state) => {
+    const target = state.users.find((u) => u.id === userRecord.id);
+    if (!target) return;
+    target.twoFactorEnabled = enabled;
+    if (!enabled) {
+      state.twoFactorChallenges = state.twoFactorChallenges.filter((c) => c.userId !== target.id);
+    }
+    updatedUser = { ...target };
+  });
+
+  if (!updatedUser) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  res.json({ user: publicUser(updatedUser) });
+});
+
+app.post('/api/auth/delete-account/request', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`delete-req:${req.user!.id}`, 5, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many deletion code requests. Please wait a few minutes.' });
+    return;
+  }
+  const user = db().users.find((u) => u.id === req.user!.id);
+  if (!user) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  if (!mailConfig(user.mailConfig).configured) {
+    res.status(400).json({
+      error: 'Configure email delivery in Settings first so we can send your one-time deletion code.',
+    });
+    return;
+  }
+
+  const code = String(randomInt(100000, 1000000));
+  const challengeToken = randomToken();
+  const tokenHash = hashToken(challengeToken);
+  const codeHash = hashToken(`${challengeToken}:${code}`);
+  const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+
   await mutate((state) => {
     const now = Date.now();
-    state.sessions = state.sessions.filter((s) => new Date(s.expiresAt).getTime() > now);
-    const userSessions = state.sessions.filter((s) => s.userId === user.id);
-    if (userSessions.length >= 10) {
-      const oldestHash = userSessions[0]?.tokenHash;
-      state.sessions = state.sessions.filter((s) => s.tokenHash !== oldestHash);
-    }
-    state.sessions.push({
-      tokenHash: hashToken(token),
+    state.deleteChallenges = state.deleteChallenges.filter(
+      (c) => new Date(c.expiresAt).getTime() > now && c.userId !== user.id,
+    );
+    state.deleteChallenges.push({
+      tokenHash,
       userId: user.id,
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(now + days * 86400_000).toISOString(),
+      codeHash,
+      attempts: 0,
+      expiresAt,
     });
   });
-  setSessionCookie(req, res, token, days);
-  res.json({ user: publicUser(user) });
+
+  const mailRes = await sendMail(
+    {
+      to: user.email,
+      subject: 'Your BriefReady account deletion code',
+      text: `Hi ${user.name},\n\nYour 6-digit BriefReady account deletion code is: ${code}\n\nThis code expires in 10 minutes. Entering this code will permanently delete your account, briefs, and saved emails. If you did not request this, ignore this email and change your password.`,
+    },
+    user.mailConfig,
+  );
+  if (!mailRes.ok) {
+    await mutate((state) => {
+      state.deleteChallenges = state.deleteChallenges.filter((c) => c.tokenHash !== tokenHash);
+    });
+    res.status(502).json({ error: mailRes.error || 'Could not send the account deletion code.' });
+    return;
+  }
+
+  res.json({ ok: true, challengeToken, emailHint: maskEmailAddress(user.email) });
+});
+
+app.post('/api/auth/delete-account/confirm', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`delete-confirm:${req.user!.id}`, 10, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many confirmation attempts. Please wait a few minutes.' });
+    return;
+  }
+  const challengeToken = cleanText(req.body?.challengeToken, 200).trim();
+  const code = cleanText(req.body?.code, 20).replace(/\s+/g, '');
+  if (!challengeToken || !/^\d{6}$/.test(code)) {
+    res.status(400).json({ error: 'Enter the 6-digit verification code sent to your email.' });
+    return;
+  }
+
+  const tokenHash = hashToken(challengeToken);
+  const challenge = db().deleteChallenges.find((c) => c.tokenHash === tokenHash && c.userId === req.user!.id);
+  if (!challenge || new Date(challenge.expiresAt).getTime() < Date.now()) {
+    await mutate((state) => {
+      state.deleteChallenges = state.deleteChallenges.filter((c) => c.tokenHash !== tokenHash);
+    });
+    res.status(401).json({ error: 'Verification code expired. Request a new code to continue.' });
+    return;
+  }
+
+  if (challenge.attempts >= 5) {
+    await mutate((state) => {
+      state.deleteChallenges = state.deleteChallenges.filter((c) => c.tokenHash !== tokenHash);
+    });
+    res.status(429).json({ error: 'Too many incorrect codes. Request a new code.' });
+    return;
+  }
+
+  const expectedHash = hashToken(`${challengeToken}:${code}`);
+  if (!constantTimeHexMatch(expectedHash, challenge.codeHash)) {
+    await mutate((state) => {
+      const target = state.deleteChallenges.find((c) => c.tokenHash === tokenHash);
+      if (target) target.attempts += 1;
+    });
+    res.status(401).json({ error: 'That verification code is incorrect.' });
+    return;
+  }
+
+  const userId = req.user!.id;
+  await mutate((state) => {
+    state.users = state.users.filter((u) => u.id !== userId);
+    state.sessions = state.sessions.filter((s) => s.userId !== userId);
+    state.resets = state.resets.filter((r) => r.userId !== userId);
+    state.twoFactorChallenges = state.twoFactorChallenges.filter((c) => c.userId !== userId);
+    state.deleteChallenges = state.deleteChallenges.filter((c) => c.userId !== userId);
+    state.briefs = state.briefs.filter((b) => b.userId !== userId);
+    state.emails = state.emails.filter((e) => e.userId !== userId);
+  });
+
+  clearSessionCookie(req, res);
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/logout', async (req, res) => {
@@ -310,6 +772,9 @@ app.get('/api/auth/me', async (req, res) => {
   if (!user) {
     res.status(401).json({ user: null });
     return;
+  }
+  if (user.persistent) {
+    setSessionCookie(req, res, user.token, 'indefinite');
   }
   const full = db().users.find((u) => u.id === user.id);
   res.json({ user: full ? publicUser(full) : null });
@@ -1086,8 +1551,8 @@ const BLOCKED_PROBE_PATTERNS = [
   /^\/\./,
   /\/\./,
   /^\/(?:server|src|scripts|node_modules)(?:\/|$)/i,
-  /\.(?:map|ts|tsx|mts|cts|env|pem|key|log)$/i,
-  /^\/(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|briefready\.json)$/i,
+  /\.(?:map|ts|tsx|mts|cts|env|pem|key|log|ya?ml|bat)$/i,
+  /^\/(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|vercel\.json|render\.yaml|README\.md|briefready\.json)$/i,
 ];
 
 app.use((req, res, next) => {

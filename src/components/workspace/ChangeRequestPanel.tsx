@@ -81,7 +81,7 @@ export function ChangeRequestPanel({ baseline, onMergeChangeRequest }: ChangeReq
 
   return (
     <div className="grid gap-4 lg:grid-cols-12">
-      <section className="rounded-[22px] border border-line bg-surface p-5 lg:col-span-5">
+      <section className="interactive-card reveal rounded-[22px] border border-line bg-surface p-5 lg:col-span-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <GitCompare className="h-4 w-4 text-accent-strong" />
@@ -135,7 +135,7 @@ export function ChangeRequestPanel({ baseline, onMergeChangeRequest }: ChangeReq
         </div>
       </section>
 
-      <section className="rounded-[22px] border border-line bg-surface p-5 lg:col-span-7">
+      <section className="interactive-card reveal reveal-2 rounded-[22px] border border-line bg-surface p-5 lg:col-span-7">
         {!report ? (
           <div className="flex h-full min-h-[16rem] flex-col items-center justify-center text-center">
             <GitCompare className="h-6 w-6 text-faint" />

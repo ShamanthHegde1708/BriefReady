@@ -71,7 +71,7 @@ export function Drafts() {
                 <Link
                   key={brief.id}
                   to={`/workspace?brief=${brief.id}`}
-                  className="group flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-colors hover:border-linestrong"
+                  className="interactive-card interactive-tilt group flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color:var(--warn-bg)] text-[color:var(--warn-ink)]">
                     <FileText className="h-4 w-4" />
@@ -106,7 +106,7 @@ export function Drafts() {
                 <Link
                   key={email.id}
                   to={`/client-connect?draft=${email.id}`}
-                  className="group flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-colors hover:border-linestrong"
+                  className="interactive-card interactive-tilt group flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface2 text-accent-strong">
                     <Mail className="h-4 w-4" />

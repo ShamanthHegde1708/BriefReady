@@ -1,5 +1,7 @@
 import { ArrowRight, ArrowUpRight, Check, CircleAlert, Quote, Sparkles } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
+import { cursorCardProps } from './cursorMotion';
 
 const HIGHLIGHTS: { text: string; tone?: 'ok' | 'warn' }[] = [
   { text: 'Hi, I need a ' },
@@ -24,16 +26,19 @@ export function Hero() {
   return (
     <section className="relative overflow-hidden">
       <div className="relative mx-auto grid max-w-[78rem] gap-10 px-5 pb-14 pt-10 sm:px-8 lg:grid-cols-12 lg:items-center lg:gap-8 lg:pb-2 lg:pt-2">
-        <div className="lg:col-span-6 lg:pt-0">
+        <div
+          className="cursor-depth lg:col-span-6 lg:pt-0"
+          style={{ '--depth-x': '-4px', '--depth-y': '-3px' } as CSSProperties}
+        >
           <p className="landing-text eyebrow inline-flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
             The Project Clarity Workspace
           </p>
 
-          <h1 className="landing-text landing-text-d1 mt-5 text-[2.5rem] leading-[1.04] tracking-[-0.025em] text-ink sm:text-[3.4rem] lg:mt-3.5 lg:text-[3.25rem]">
+          <h1 className="landing-text landing-text-d1 mt-5 text-[2.15rem] leading-[1.06] tracking-[-0.025em] text-ink sm:text-[3.4rem] lg:mt-3.5 lg:text-[3.25rem]">
             Great projects begin with{' '}
             <span className="relative inline-block">
-              <span className="relative z-10 whitespace-nowrap italic">better questions.</span>
+              <span className="relative z-10 sm:whitespace-nowrap italic">better questions.</span>
               <span
                 aria-hidden="true"
                 className="absolute inset-x-[-0.15em] bottom-[0.02em] z-0 h-[0.42em] -rotate-[0.6deg] rounded-[3px]"
@@ -76,16 +81,21 @@ export function Hero() {
           <div className="relative mx-auto w-full max-w-[33rem] px-1 pb-8 pt-4 sm:px-4 lg:pb-2 lg:pt-1">
             <div
               aria-hidden="true"
-              className="absolute inset-x-8 top-0 h-[88%] -rotate-[5deg] rounded-[22px] border border-[color:var(--accent-line)]"
-              style={{ background: 'var(--accent-tint)' }}
+              className="cursor-depth absolute inset-x-8 top-0 h-[88%] -rotate-[5deg] rounded-[22px] border border-[color:var(--accent-line)]"
+              style={{ background: 'var(--accent-tint)', '--depth-x': '-10px', '--depth-y': '-8px' } as CSSProperties}
             />
             <div
               aria-hidden="true"
-              className="absolute inset-x-4 top-2 h-[92%] rotate-[3deg] rounded-[22px] border border-line bg-surface opacity-70"
+              className="cursor-depth absolute inset-x-4 top-2 h-[92%] rotate-[3deg] rounded-[22px] border border-line bg-surface opacity-70"
+              style={{ '--depth-x': '-5px', '--depth-y': '-4px' } as CSSProperties}
             />
 
             {/* Client message layer */}
-            <article className="paper-sheet relative -rotate-[1.4deg] p-5 sm:p-6 lg:p-4">
+            <article
+              {...cursorCardProps}
+              className="paper-sheet cursor-glow cursor-depth relative -rotate-[1.4deg] overflow-hidden p-5 sm:p-6 lg:p-4"
+              style={{ '--depth-x': '4px', '--depth-y': '3px' } as CSSProperties}
+            >
               <div className="flex items-center justify-between">
                 <span className="landing-text eyebrow !tracking-[0.1em] !text-[0.625rem]">Client message · WhatsApp</span>
                 <span className="landing-text rounded-full border border-line bg-surface2 px-2 py-0.5 font-mono text-[10px] text-faint">
@@ -121,7 +131,11 @@ export function Hero() {
             </article>
 
             {/* Brief layer */}
-            <article className="paper-sheet relative z-10 -mt-5 ml-3 rotate-[1.6deg] overflow-hidden p-5 sm:ml-8 sm:p-6 lg:-mt-4 lg:p-4">
+            <article
+              {...cursorCardProps}
+              className="paper-sheet cursor-glow cursor-depth relative z-10 -mt-5 ml-3 rotate-[1.6deg] overflow-hidden p-5 sm:ml-8 sm:p-6 lg:-mt-4 lg:p-4"
+              style={{ '--depth-x': '9px', '--depth-y': '7px' } as CSSProperties}
+            >
               <div className="landing-text flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-tint text-accent-strong">
@@ -163,12 +177,18 @@ export function Hero() {
               </div>
             </article>
 
-            <div className="absolute right-0 top-1 z-20 rotate-[3deg]">
+            <div
+              className="cursor-depth absolute right-0 top-1 z-20 rotate-[3deg]"
+              style={{ '--depth-x': '14px', '--depth-y': '10px' } as CSSProperties}
+            >
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--alert-line)] bg-[color:var(--alert-bg)] px-2.5 py-1 text-[10px] font-medium text-[color:var(--alert-ink)] shadow-sm">
                 <CircleAlert className="h-3 w-3" /> 3 missing decisions
               </span>
             </div>
-            <div className="absolute bottom-0 left-0 z-20 -rotate-[2deg]">
+            <div
+              className="cursor-depth absolute bottom-0 left-0 z-20 -rotate-[2deg]"
+              style={{ '--depth-x': '12px', '--depth-y': '9px' } as CSSProperties}
+            >
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--ok-line)] bg-[color:var(--ok-bg)] px-2.5 py-1 text-[10px] font-medium text-[color:var(--ok-ink)] shadow-sm">
                 <Check className="h-3 w-3" /> 6 confirmed from source
               </span>

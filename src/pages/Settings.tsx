@@ -1,34 +1,24 @@
-import { LogOut, Mail, Palette, ShieldCheck } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ArrowRight, Mail, Palette, ShieldCheck, UserRound } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { AppearanceControls, AppearancePreview } from '../components/AppearanceStudio';
 import { EmailDeliverySetup } from '../components/EmailDeliverySetup';
-import { PageHeading } from '../components/ui';
-import { useAuth } from '../lib/auth';
-import { formatDate } from '../lib/format';
-import { useToast } from '../lib/toast';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { PageHeading, ProfileAvatar } from '../components/ui';
+import { useAuth } from '../lib/auth';
 
 export function Settings() {
-  const { user, logout } = useAuth();
-  const { notify } = useToast();
-  const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    await logout();
-    notify('Signed out.', 'info');
-    navigate('/');
-  };
+  const { user } = useAuth();
 
   return (
     <div className="space-y-7">
       <PageHeading
         eyebrow="Settings & themes"
         title="Make it yours."
-        description="Appearance, account, and delivery settings. Appearance is stored on this device so it applies the moment the page loads."
+        description="Appearance, delivery, and workspace preferences. Appearance is stored on this device so it applies the moment the page loads."
       />
 
       <div className="grid gap-5 lg:grid-cols-12">
-        <section className="rounded-[22px] border border-line bg-surface p-5 sm:p-6 lg:col-span-7">
+        <section className="interactive-card reveal rounded-[22px] border border-line bg-surface p-5 sm:p-6 lg:col-span-7">
           <div className="flex items-center gap-2">
             <Palette className="h-4 w-4 text-accent" />
             <h2 className="text-lg text-ink">Appearance studio</h2>
@@ -37,7 +27,7 @@ export function Settings() {
             Light, dark, and system modes. Interface, heading, and document fonts. Size, density, and a pastel accent
             palette — all applied instantly.
           </p>
-          <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,0.82fr)_minmax(0,1.38fr)]">
             <div>
               <AppearancePreview />
               <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-surface2 px-3 py-2">
@@ -50,32 +40,30 @@ export function Settings() {
         </section>
 
         <div className="space-y-5 lg:col-span-5">
-          <section className="rounded-[22px] border border-line bg-surface p-5">
-            <h2 className="text-lg text-ink">Account</h2>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex items-start justify-between gap-4">
-                <dt className="text-xs text-muted">Name</dt>
-                <dd className="text-right text-[13px] font-medium text-ink">{user?.name}</dd>
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <dt className="text-xs text-muted">Email</dt>
-                <dd className="break-all text-right text-[13px] text-ink">{user?.email}</dd>
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <dt className="text-xs text-muted">Member since</dt>
-                <dd className="text-right text-[13px] text-ink">{formatDate(user?.createdAt)}</dd>
-              </div>
-            </dl>
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[color:var(--ok-line)] bg-[color:var(--ok-bg)] px-3 py-2.5 text-[11px] leading-relaxed text-[color:var(--ok-ink)]">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Your password is hashed with scrypt on the server. Sessions are httpOnly cookies — never localStorage.
+          <section className="interactive-card reveal reveal-2 rounded-[22px] border border-line bg-surface p-5">
+            <div className="flex items-center gap-2">
+              <UserRound className="h-4 w-4 text-accent" />
+              <h2 className="text-lg text-ink">Profile &amp; security</h2>
             </div>
-            <button type="button" onClick={handleLogout} className="btn btn-secondary btn-sm mt-4 w-full">
-              <LogOut className="h-3.5 w-3.5" /> Sign out of BriefReady
-            </button>
+            <div className="mt-3 flex items-center gap-3 rounded-xl border border-line bg-surface2 px-3.5 py-3">
+              <ProfileAvatar name={user?.name} size="md" bordered />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-ink">{user?.name}</p>
+                <p className="truncate text-[11px] text-muted">{user?.email}</p>
+              </div>
+              <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
+                {user?.twoFactorEnabled ? '2FA on' : '2FA optional'}
+              </span>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-muted">
+              Edit your contact details, download your QR business card, manage 2FA, or delete your account from your Profile page.
+            </p>
+            <Link to="/profile" className="btn btn-primary btn-sm mt-3 w-full">
+              Open profile &amp; business card <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </section>
 
-          <section className="rounded-[22px] border border-line bg-surface p-5">
+          <section id="email-delivery" className="interactive-card reveal reveal-3 rounded-[22px] border border-line bg-surface p-5">
             <div className="mb-3 flex items-center gap-2">
               <Mail className="h-4 w-4 text-accent" />
               <h2 className="text-lg text-ink">Email delivery</h2>
@@ -84,7 +72,10 @@ export function Settings() {
           </section>
 
           <section className="rounded-[22px] border border-line bg-surface2 p-5">
-            <h2 className="text-sm font-medium text-ink">Privacy, plainly</h2>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-accent" />
+              <h2 className="text-sm font-medium text-ink">Privacy, plainly</h2>
+            </div>
             <ul className="mt-2.5 space-y-1.5 text-[11px] leading-relaxed text-muted">
               <li>Briefs, drafts, and email history are scoped to your account on the server.</li>
               <li>Client messages are analysed locally in your browser by the rule engine.</li>

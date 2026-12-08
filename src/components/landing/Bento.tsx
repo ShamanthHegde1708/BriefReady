@@ -10,7 +10,8 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { cursorCardProps } from './cursorMotion';
 
 function FeatureCard({
   className,
@@ -20,6 +21,8 @@ function FeatureCard({
   description,
   children,
   invertOnBrand = false,
+  driftX = '0px',
+  driftY = '0px',
 }: {
   className?: string;
   tone?: string;
@@ -28,11 +31,14 @@ function FeatureCard({
   description: string;
   children: ReactNode;
   invertOnBrand?: boolean;
+  driftX?: string;
+  driftY?: string;
 }) {
   return (
     <article
-      className={`group relative flex flex-col overflow-hidden rounded-[22px] border border-line p-5 sm:p-6 lg:p-3.5 ${className ?? ''}`}
-      style={{ background: tone ?? 'var(--surface)' }}
+      {...cursorCardProps}
+      className={`cursor-card ${invertOnBrand ? 'cursor-card-light' : ''} group relative flex flex-col overflow-hidden rounded-[22px] border border-line p-5 hover:border-[color:var(--accent-line)] sm:p-6 lg:p-3.5 ${className ?? ''}`}
+      style={{ background: tone ?? 'var(--surface)', '--drift-x': driftX, '--drift-y': driftY } as CSSProperties}
     >
       <p className={`landing-text eyebrow !text-[0.625rem] ${invertOnBrand ? '!opacity-80' : ''}`} style={invertOnBrand ? { color: 'var(--btn-ink)' } : undefined}>{eyebrow}</p>
       <h3 className={`landing-text landing-text-d1 mt-1.5 text-[1.18rem] leading-tight lg:mt-1 lg:text-[1rem] ${invertOnBrand ? '' : 'text-ink'}`} style={invertOnBrand ? { color: 'var(--btn-ink)' } : undefined}>{title}</h3>
@@ -46,7 +52,10 @@ export function Bento() {
   return (
     <section id="features" className="relative py-12 lg:py-2">
       <div className="mx-auto max-w-[78rem] px-5 sm:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div
+          className="cursor-depth flex flex-wrap items-end justify-between gap-4"
+          style={{ '--depth-x': '-3px', '--depth-y': '-2px' } as CSSProperties}
+        >
           <div className="max-w-xl">
             <p className="landing-text eyebrow">Everything before the build</p>
             <h2 className="landing-text landing-text-d1 mt-2 text-[2rem] leading-[1.1] text-ink sm:text-[2.15rem] lg:mt-1.5">
@@ -63,6 +72,8 @@ export function Bento() {
           <FeatureCard
             className="md:col-span-7 lg:col-span-4"
             tone="var(--surface)"
+            driftX="-4px"
+            driftY="-3px"
             eyebrow="01 · Extraction"
             title="Intelligent requirement extraction"
             description="Pulls only the requirements the client actually stated, each one pinned to its exact supporting quotation."
@@ -93,6 +104,8 @@ export function Bento() {
           <FeatureCard
             className="md:col-span-5 lg:col-span-4"
             tone="var(--surface-2)"
+            driftX="0px"
+            driftY="-4px"
             eyebrow="02 · Ambiguity"
             title="Ambiguity detection"
             description="Flags subjective words and explains precisely why they need a conversation."
@@ -116,6 +129,8 @@ export function Bento() {
           <FeatureCard
             className="md:col-span-4 lg:col-span-4 !border-[color:var(--accent-line)]"
             tone="var(--accent-tint)"
+            driftX="4px"
+            driftY="-3px"
             eyebrow="03 · Gaps"
             title="Missing decision finder"
             description="Surfaces the decisions nobody mentioned — before they turn into change requests."
@@ -135,6 +150,8 @@ export function Bento() {
 
           <FeatureCard
             className="md:col-span-8 lg:col-span-3"
+            driftX="-5px"
+            driftY="3px"
             eyebrow="04 · Document"
             title="Editable, Notion-style project brief"
             description="Nine sections generated from confirmed facts. Unresolved fields stay honestly marked “To be confirmed”."
@@ -168,6 +185,8 @@ export function Bento() {
           <FeatureCard
             className="md:col-span-4 lg:col-span-3 !border-[color:var(--accent-line)]"
             tone="var(--accent-tint)"
+            driftX="-2px"
+            driftY="4px"
             eyebrow="05 · Plan"
             title="Interactive deliverables"
             description="A checklist built only from what is confirmed, with pending items kept separate."
@@ -196,6 +215,8 @@ export function Bento() {
           <FeatureCard
             className="md:col-span-4 lg:col-span-3"
             tone="var(--surface-2)"
+            driftX="2px"
+            driftY="4px"
             eyebrow="06 · Client Connect"
             title="AI email drafting"
             description="Turns open questions into a professional clarification email in six tones."
@@ -227,6 +248,8 @@ export function Bento() {
             className="md:col-span-4 lg:col-span-3 !border-[color:var(--accent-line)]"
             tone="linear-gradient(145deg, var(--btn-bg, #c8b5eb) 0%, var(--surface-2) 100%)"
             invertOnBrand
+            driftX="5px"
+            driftY="3px"
             eyebrow="07 · Send"
             title="Direct client communication"
             description="Preview, confirm, and send from BriefReady. Every sent email is kept in your history."
@@ -253,12 +276,17 @@ export function Bento() {
           </FeatureCard>
         </div>
 
-        <div className="landing-text landing-text-d2 mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-5 py-4 lg:mt-3 lg:px-4 lg:py-2.5">
-          <div className="flex items-center gap-2.5">
+        <div
+          {...cursorCardProps}
+          data-card-tilted="false"
+          style={{ '--drift-x': '2px', '--drift-y': '2px' } as CSSProperties}
+          className="cursor-card mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-5 py-4 hover:border-[color:var(--accent-line)] lg:mt-3 lg:px-4 lg:py-2.5"
+        >
+          <div className="landing-text landing-text-d2 flex items-center gap-2.5">
             <PenLine className="h-4 w-4 text-accent" />
             <p className="text-sm text-ink">Everything stays editable. Nothing is assumed on your behalf.</p>
           </div>
-          <a href="/register" className="group inline-flex items-center gap-1.5 text-sm font-medium text-accent-strong">
+          <a href="/register" className="landing-text landing-text-d2 group inline-flex items-center gap-1.5 text-sm font-medium text-accent-strong">
             Try the workspace
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </a>

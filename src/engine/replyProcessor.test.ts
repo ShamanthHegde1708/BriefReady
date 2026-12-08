@@ -32,4 +32,16 @@ describe('applyClientReply', () => {
       expect(updated.analysis.originalRequest.slice(item.startIndex, item.endIndex)).toBe(item.quote);
     }
   });
+
+  it('adds new follow-up questions when the client reply introduces fresh ambiguities', () => {
+    const initial = analyzeClientRequest(
+      'I need a 5 page portfolio website. Budget is $3,000, launch by May 10, hosted on Vercel, 2 revision rounds, I will provide all copy and photos.',
+    );
+
+    const reply = 'We also want a modern blog section added soon.';
+    const updated = applyClientReply(initial, reply, initial.deliverables, initial.pendingDeliverables);
+
+    expect(updated.analysis.unclear.some((u) => /modern|soon/i.test(u.phrase))).toBe(true);
+    expect(updated.analysis.questions.some((q) => /modern|visual direction|deadline|soon/i.test(`${q.question} ${q.context}`))).toBe(true);
+  });
 });

@@ -121,16 +121,22 @@ export function generateEmailDraft(
   const understand = acknowledgement(analysis.confirmed);
 
   const subject =
-    tone === 'formal'
-      ? `Clarifications required — ${noun} project`
-      : tone === 'concise'
-        ? `Quick questions — ${noun} project`
-        : `A Few Quick Questions About Your ${noun} Project`;
+    questions.length === 0
+      ? `Scope confirmed — ${noun} project brief`
+      : tone === 'formal'
+        ? `Clarifications required — ${noun} project`
+        : tone === 'concise'
+          ? `Quick questions — ${noun} project`
+          : `A Few Quick Questions About Your ${noun} Project`;
 
   const lines: string[] = [INTROS[tone](client), ''];
 
   if (understand.length > 0) {
-    if (tone === 'formal') {
+    if (questions.length === 0) {
+      lines.push(
+        `Thank you for confirming the details. From your messages, we have agreed on ${joinList(understand)}, and I have updated your project brief with everything confirmed.`,
+      );
+    } else if (tone === 'formal') {
       lines.push(
         `From your message, I understand the project includes ${joinList(understand)}. Please correct me if I have misread any of that.`,
       );
@@ -163,7 +169,7 @@ export function generateEmailDraft(
     lines.push('');
   }
 
-  if (length !== 'short') {
+  if (questions.length > 0 && length !== 'short') {
     lines.push(
       tone === 'formal'
         ? 'I have deliberately not assumed answers to these points, as they materially affect scope and cost.'
@@ -172,7 +178,14 @@ export function generateEmailDraft(
     lines.push('');
   }
 
-  lines.push(CLOSINGS[tone], '', SIGN_OFFS[tone], senderName?.trim() || '[Your Name]');
+  lines.push(
+    questions.length === 0
+      ? 'Please review the updated brief attached below and let me know if you are happy for us to begin.'
+      : CLOSINGS[tone],
+    '',
+    SIGN_OFFS[tone],
+    senderName?.trim() || '[Your Name]',
+  );
 
   return { subject, body: lines.join('\n') };
 }

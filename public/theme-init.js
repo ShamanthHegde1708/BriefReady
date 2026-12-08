@@ -7,8 +7,25 @@
       (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     var root = document.documentElement;
     root.classList.toggle('dark', dark);
-    var accents = { lavender: true, sage: true, butter: true, powder: true, rose: true };
+    var accents = {
+      lavender: true,
+      sage: true,
+      peach: true,
+      powder: true,
+      butter: true,
+      rose: true,
+      mono: true,
+      navy: true,
+      paper: true,
+      charcoal: true
+    };
     root.dataset.accent = stored && accents[stored.accent] ? stored.accent : 'lavender';
+    if (stored && (stored.radiusMode === 'sharp' || stored.radiusMode === 'structured' || stored.radiusMode === 'rounded')) {
+      root.dataset.radius = stored.radiusMode;
+    }
+    if (stored && (stored.motionMode === 'expressive' || stored.motionMode === 'calm')) {
+      root.dataset.motion = stored.motionMode;
+    }
     var size = Number(stored && stored.fontSize);
     if (Number.isFinite(size) && size >= 12 && size <= 24) {
       root.style.setProperty('--ui-size', size + 'px');

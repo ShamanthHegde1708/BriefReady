@@ -6,13 +6,39 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  phone: string;
+  github: string;
+  linkedin: string;
+  portfolio: string;
+  portfolioName: string;
+  twoFactorEnabled: boolean;
   createdAt: string;
+}
+
+export type LoginResult =
+  | { requiresTwoFactor: false }
+  | { requiresTwoFactor: true; challengeToken: string; emailHint: string };
+
+export interface UpdateProfileInput {
+  name: string;
+  email: string;
+  phone: string;
+  github: string;
+  linkedin: string;
+  portfolio: string;
+  portfolioName: string;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string, remember: boolean) => Promise<void>;
+  login: (email: string, password: string, remember: boolean) => Promise<LoginResult>;
+  verifyTwoFactor: (challengeToken: string, code: string) => Promise<void>;
+  resendTwoFactor: (challengeToken: string) => Promise<{ emailHint: string }>;
+  updateProfile: (input: UpdateProfileInput) => Promise<AuthUser>;
+  setTwoFactor: (enabled: boolean) => Promise<AuthUser>;
+  requestAccountDeletion: () => Promise<{ challengeToken: string; emailHint: string }>;
+  confirmAccountDeletion: (challengeToken: string, code: string) => Promise<void>;
   register: (input: {
     name: string;
     email: string;
@@ -42,12 +68,76 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh().finally(() => setLoading(false));
   }, [refresh]);
 
-  const login = useCallback(async (email: string, password: string, remember: boolean) => {
-    const data = await api<{ user: AuthUser }>('/auth/login', {
+  const login = useCallback(
+    async (email: string, password: string, remember: boolean): Promise<LoginResult> => {
+      const data = await api<
+        | { user: AuthUser; requiresTwoFactor?: false }
+        | { requiresTwoFactor: true; challengeToken: string; emailHint: string }
+      >('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password, remember }),
+      });
+      if ('requiresTwoFactor' in data && data.requiresTwoFactor) {
+        return {
+          requiresTwoFactor: true,
+          challengeToken: data.challengeToken,
+          emailHint: data.emailHint,
+        };
+      }
+      setUser(data.user);
+      return { requiresTwoFactor: false };
+    },
+    [],
+  );
+
+  const verifyTwoFactor = useCallback(async (challengeToken: string, code: string) => {
+    const data = await api<{ user: AuthUser }>('/auth/login/verify-2fa', {
       method: 'POST',
-      body: JSON.stringify({ email, password, remember }),
+      body: JSON.stringify({ challengeToken, code }),
     });
     setUser(data.user);
+  }, []);
+
+  const resendTwoFactor = useCallback(async (challengeToken: string) => {
+    const data = await api<{ ok: boolean; emailHint: string }>('/auth/login/resend-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken }),
+    });
+    return { emailHint: data.emailHint };
+  }, []);
+
+  const updateProfile = useCallback(async (input: UpdateProfileInput) => {
+    const data = await api<{ user: AuthUser }>('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const setTwoFactor = useCallback(async (enabled: boolean) => {
+    const data = await api<{ user: AuthUser }>('/auth/2fa', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    });
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const requestAccountDeletion = useCallback(async () => {
+    const data = await api<{ ok: boolean; challengeToken: string; emailHint: string }>(
+      '/auth/delete-account/request',
+      { method: 'POST', body: JSON.stringify({}) },
+    );
+    return { challengeToken: data.challengeToken, emailHint: data.emailHint };
+  }, []);
+
+  const confirmAccountDeletion = useCallback(async (challengeToken: string, code: string) => {
+    await api<{ ok: boolean }>('/auth/delete-account/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken, code }),
+    });
+    setUser(null);
   }, []);
 
   const register = useCallback(
@@ -70,8 +160,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refresh }),
-    [user, loading, login, register, logout, refresh],
+    () => ({
+      user,
+      loading,
+      login,
+      verifyTwoFactor,
+      resendTwoFactor,
+      updateProfile,
+      setTwoFactor,
+      requestAccountDeletion,
+      confirmAccountDeletion,
+      register,
+      logout,
+      refresh,
+    }),
+    [
+      user,
+      loading,
+      login,
+      verifyTwoFactor,
+      resendTwoFactor,
+      updateProfile,
+      setTwoFactor,
+      requestAccountDeletion,
+      confirmAccountDeletion,
+      register,
+      logout,
+      refresh,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -260,11 +260,167 @@ describe('Email API & SMTP delivery', () => {
     });
     expect(resendRes.status).toBe(409);
 
+    // Optional two-factor email authentication flow
+    const enable2faRes = await fetch(`${apiBase}/auth/2fa`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(enable2faRes.status).toBe(200);
+    expect((await enable2faRes.json()).user.twoFactorEnabled).toBe(true);
+
+    const login2faRes = await fetch(`${apiBase}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'jordan@studio.test',
+        password: 'CorrectHorse9!',
+        remember: false,
+      }),
+    });
+    expect(login2faRes.status).toBe(200);
+    expect(login2faRes.headers.get('set-cookie')).toBeNull();
+    const challengePayload = await login2faRes.json();
+    expect(challengePayload.requiresTwoFactor).toBe(true);
+    expect(challengePayload.challengeToken).toBeTruthy();
+
+    expect(received.length).toBe(3);
+    const codeMatch = received[2].data.match(/verification code is:\s*(\d{6})/);
+    expect(codeMatch).not.toBeNull();
+    const otpCode = codeMatch![1];
+
+    const wrongCodeRes = await fetch(`${apiBase}/auth/login/verify-2fa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        challengeToken: challengePayload.challengeToken,
+        code: otpCode === '000000' ? '111111' : '000000',
+      }),
+    });
+    expect(wrongCodeRes.status).toBe(401);
+
+    const verifyRes = await fetch(`${apiBase}/auth/login/verify-2fa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        challengeToken: challengePayload.challengeToken,
+        code: otpCode,
+      }),
+    });
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.headers.get('set-cookie')).toContain('br_session=');
+
+    const disable2faRes = await fetch(`${apiBase}/auth/2fa`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(disable2faRes.status).toBe(200);
+    expect((await disable2faRes.json()).user.twoFactorEnabled).toBe(false);
+
+    // Indefinite remember-me login sets max browser cookie TTL and refreshes on /auth/me
+    const rememberLoginRes = await fetch(`${apiBase}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'jordan@studio.test',
+        password: 'CorrectHorse9!',
+        remember: true,
+      }),
+    });
+    expect(rememberLoginRes.status).toBe(200);
+    const rememberSetCookie = rememberLoginRes.headers.get('set-cookie') ?? '';
+    expect(rememberSetCookie).toContain('Max-Age=34560000');
+    const rememberCookie = rememberSetCookie.split(';')[0] ?? cookie;
+
+    const meRefreshRes = await fetch(`${apiBase}/auth/me`, { headers: { Cookie: rememberCookie } });
+    expect(meRefreshRes.status).toBe(200);
+    expect(meRefreshRes.headers.get('set-cookie')).toContain('Max-Age=34560000');
+
     const disconnectRes = await fetch(`${apiBase}/email/config`, {
       method: 'DELETE',
       headers: { Cookie: cookie },
     });
     expect(disconnectRes.status).toBe(200);
     expect((await disconnectRes.json()).active.configured).toBe(false);
+
+    // Enabling 2FA or requesting account deletion without configured email delivery must be rejected
+    const noMail2faRes = await fetch(`${apiBase}/auth/2fa`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(noMail2faRes.status).toBe(400);
+
+    const noMailDeleteRes = await fetch(`${apiBase}/auth/delete-account/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({}),
+    });
+    expect(noMailDeleteRes.status).toBe(400);
+
+    // Configure SMTP again to test 2-step email OTP account deletion
+    const reconfigRes = await fetch(`${apiBase}/email/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        provider: 'smtp',
+        from: 'Jordan Ellis <jordan@studio.test>',
+        smtpHost: '127.0.0.1',
+        smtpPort,
+        smtpSecure: false,
+        smtpUser: 'jordan@studio.test',
+        smtpPass: 'app-password-secret',
+      }),
+    });
+    expect(reconfigRes.status).toBe(200);
+
+    const delReqRes = await fetch(`${apiBase}/auth/delete-account/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({}),
+    });
+    expect(delReqRes.status).toBe(200);
+    const delChallenge = await delReqRes.json();
+    expect(delChallenge.challengeToken).toBeTruthy();
+
+    expect(received.length).toBe(4);
+    const delCodeMatch = received[3].data.match(/deletion code is:\s*(\d{6})/);
+    expect(delCodeMatch).not.toBeNull();
+    const delOtp = delCodeMatch![1];
+
+    const badDelConfirm = await fetch(`${apiBase}/auth/delete-account/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        challengeToken: delChallenge.challengeToken,
+        code: delOtp === '000000' ? '111111' : '000000',
+      }),
+    });
+    expect(badDelConfirm.status).toBe(401);
+
+    const delConfirmRes = await fetch(`${apiBase}/auth/delete-account/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        challengeToken: delChallenge.challengeToken,
+        code: delOtp,
+      }),
+    });
+    expect(delConfirmRes.status).toBe(200);
+    expect(delConfirmRes.headers.get('set-cookie')).toContain('Max-Age=0');
+
+    const meAfterDelete = await fetch(`${apiBase}/auth/me`, { headers: { Cookie: rememberCookie } });
+    expect(meAfterDelete.status).toBe(401);
+
+    const loginAfterDelete = await fetch(`${apiBase}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'jordan@studio.test',
+        password: 'CorrectHorse9!',
+      }),
+    });
+    expect(loginAfterDelete.status).toBe(401);
   });
 });

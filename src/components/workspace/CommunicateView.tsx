@@ -14,6 +14,7 @@ interface CommunicateViewProps {
   onSelectEmail?: (email: EmailRecord) => void;
   onApplyReply?: (replyText: string) => ReplyApplicationResult | null;
   onResolveQuestion?: (question: ClientQuestion) => void;
+  generatedDraft?: { subject: string; body: string; record?: EmailRecord } | null;
   emails: EmailRecord[];
   emailConfigured: boolean;
   canSend: boolean;
@@ -31,6 +32,7 @@ export function CommunicateView({
   onSelectEmail,
   onApplyReply,
   onResolveQuestion,
+  generatedDraft,
   emails,
   emailConfigured,
   canSend,
@@ -63,7 +65,7 @@ export function CommunicateView({
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       <div className="space-y-4 lg:col-span-7">
-        <section className="rounded-[22px] border border-line bg-surface p-5 sm:p-6">
+        <section className="interactive-card reveal rounded-[22px] border border-line bg-surface p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
             <div>
               <p className="eyebrow">Step 04 · Communicate</p>
@@ -139,7 +141,7 @@ export function CommunicateView({
           </div>
         </section>
 
-        <section className="rounded-[22px] border border-line bg-surface p-5">
+        <section className="interactive-card reveal reveal-2 rounded-[22px] border border-line bg-surface p-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium text-ink">Plain-text draft</h3>
             <button
@@ -157,7 +159,7 @@ export function CommunicateView({
       </div>
 
       <aside className="space-y-4 lg:col-span-5">
-        <section className="overflow-hidden rounded-[22px] border border-[color:var(--accent-line)] bg-[color:var(--accent-tint)] p-5">
+        <section className="interactive-card reveal overflow-hidden rounded-[22px] border border-[color:var(--accent-line)] bg-[color:var(--accent-tint)] p-5">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-accent-strong" />
             <p className="eyebrow !text-accent-strong">Client Connect</p>
@@ -184,7 +186,7 @@ export function CommunicateView({
           )}
         </section>
 
-        <section className="rounded-[22px] border border-line bg-surface p-5">
+        <section className="interactive-card reveal reveal-2 rounded-[22px] border border-line bg-surface p-5">
           <h3 className="flex items-center gap-2 text-sm font-medium text-ink">
             <ShieldCheck className="h-4 w-4 text-ok" /> What the email will never do
           </h3>
@@ -197,7 +199,7 @@ export function CommunicateView({
         </section>
 
         {onApplyReply && (
-          <section className="rounded-[22px] border border-line bg-surface p-5">
+          <section className="interactive-card reveal reveal-2 rounded-[22px] border border-line bg-surface p-5">
             <div className="flex items-center gap-2">
               <MessageSquareReply className="h-4 w-4 text-accent-strong" />
               <h3 className="text-sm font-medium text-ink">Client replied?</h3>
@@ -226,21 +228,56 @@ export function CommunicateView({
               </button>
             </div>
             {lastReplyResult && (
-              <div className="fade-in mt-3 rounded-xl border border-[color:var(--ok-line)] bg-[color:var(--ok-bg)] px-3.5 py-2.5 text-[11px] leading-relaxed text-[color:var(--ok-ink)]">
+              <div className="fade-in mt-3 space-y-2 rounded-xl border border-[color:var(--ok-line)] bg-[color:var(--ok-bg)] px-3.5 py-2.5 text-[11px] leading-relaxed text-[color:var(--ok-ink)]">
                 <p className="font-medium">{lastReplyResult.summary}</p>
                 {lastReplyResult.addedConfirmed.length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5 text-[10px]">
+                  <ul className="space-y-0.5 text-[10px]">
                     {lastReplyResult.addedConfirmed.map((item) => (
                       <li key={item.id}>+ Confirmed: {item.title}</li>
                     ))}
                   </ul>
+                )}
+                {generatedDraft && (
+                  <div className="rounded-lg border border-[color:var(--ok-line)] bg-surface/85 p-2.5 text-ink">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-[color:var(--ok-ink)]">
+                        {generatedDraft.record ? 'New follow-up draft saved' : 'Updated follow-up email draft'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copy(
+                              'reply-draft',
+                              `Subject: ${generatedDraft.subject}\n\n${generatedDraft.body}`,
+                              'Updated draft email copied.',
+                            )
+                          }
+                          className="rounded-md border border-line px-2 py-0.5 text-[10px] font-medium text-muted hover:text-ink"
+                        >
+                          {copiedId === 'reply-draft' ? 'Copied' : 'Copy email'}
+                        </button>
+                        {generatedDraft.record && onSelectEmail && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectEmail(generatedDraft.record!)}
+                            className="rounded-md bg-[var(--btn-bg,var(--accent-strong))] px-2 py-0.5 text-[10px] font-medium text-[var(--btn-ink,var(--on-accent))]"
+                          >
+                            Open draft
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-1 truncate text-[11px] font-medium">{generatedDraft.subject}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[10px] text-muted">{generatedDraft.body}</p>
+                  </div>
                 )}
               </div>
             )}
           </section>
         )}
 
-        <section className="rounded-[22px] border border-line bg-surface p-5">
+        <section className="interactive-card reveal reveal-3 rounded-[22px] border border-line bg-surface p-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-medium text-ink">Recent communication</h3>
             <span className="font-mono text-[10px] text-faint">{emails.length}</span>

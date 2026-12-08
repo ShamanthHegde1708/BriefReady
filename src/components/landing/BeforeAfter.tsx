@@ -1,5 +1,6 @@
 import { ArrowRight, Check, CircleAlert, HelpCircle, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { cursorCardProps } from './cursorMotion';
 
 type Finding = {
   id: string;
@@ -42,7 +43,10 @@ export function BeforeAfter() {
   return (
     <section id="how-it-works" className="py-12 lg:py-2">
       <div className="mx-auto max-w-[78rem] px-5 sm:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-6">
+        <div
+          className="cursor-depth flex flex-wrap items-end justify-between gap-6"
+          style={{ '--depth-x': '-3px', '--depth-y': '-2px' } as CSSProperties}
+        >
           <div className="max-w-2xl">
             <p className="landing-text eyebrow">The translation, in one screen</p>
             <h2 className="landing-text landing-text-d1 mt-3 text-[2rem] leading-[1.12] text-ink sm:text-[2.35rem]">
@@ -69,8 +73,16 @@ export function BeforeAfter() {
         <div className="mt-8 grid gap-5 lg:mt-4 lg:grid-cols-12">
           {/* BEFORE */}
           <div className="relative lg:col-span-5">
-            <div className="absolute left-3 top-3 -z-0 h-full w-full rounded-[22px] border border-line bg-surface/60" aria-hidden="true" />
-            <article className="paper-sheet relative h-full rounded-[22px] p-6 sm:p-7 lg:p-5">
+            <div
+              className="cursor-depth absolute left-3 top-3 -z-0 h-full w-full rounded-[22px] border border-line bg-surface/60"
+              style={{ '--depth-x': '-7px', '--depth-y': '-6px' } as CSSProperties}
+              aria-hidden="true"
+            />
+            <article
+              {...cursorCardProps}
+              style={{ '--drift-x': '3px', '--drift-y': '2px' } as CSSProperties}
+              className="paper-sheet cursor-card relative h-full overflow-hidden rounded-[22px] p-6 sm:p-7 lg:p-5"
+            >
               <div className="landing-text flex items-center justify-between">
                 <span className="eyebrow">Before · the request</span>
                 <span className="font-mono text-[10px] text-faint">26 words</span>
@@ -132,7 +144,11 @@ export function BeforeAfter() {
 
           {/* AFTER */}
           <div className="lg:col-span-7">
-            <div className="relative h-full overflow-hidden rounded-[22px] border border-line bg-surface p-6 sm:p-8 lg:p-5">
+            <div
+              {...cursorCardProps}
+              style={{ '--drift-x': '6px', '--drift-y': '4px' } as CSSProperties}
+              className="cursor-card relative h-full overflow-hidden rounded-[22px] border border-line bg-surface p-6 sm:p-8 lg:p-5"
+            >
               <div className="landing-text flex items-center justify-between">
                 <span className="eyebrow">After · the brief</span>
                 <span className="chip chip-accent">Ready to ask</span>

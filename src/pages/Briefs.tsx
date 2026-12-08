@@ -86,7 +86,7 @@ export function Briefs() {
               type="button"
               onClick={() => setFilter(id)}
               aria-pressed={filter === id}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all active:scale-[0.96] ${
                 filter === id ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(36,35,43,0.08)]' : 'text-muted hover:text-ink'
               }`}
             >
@@ -124,7 +124,7 @@ export function Briefs() {
             const meta = BRIEF_STATUS[brief.status] ?? BRIEF_STATUS.draft;
             const open = (brief.analysis?.unclear.length ?? 0) + (brief.analysis?.missing.length ?? 0);
             return (
-              <li key={brief.id} className="group relative flex flex-col rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-linestrong">
+              <li key={brief.id} className="interactive-card interactive-tilt group relative flex flex-col rounded-2xl border border-line bg-surface p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="chip !text-[10px]">
                     <FileText className="h-3 w-3 text-accent" /> Project brief
@@ -169,7 +169,7 @@ export function Briefs() {
                       type="button"
                       onClick={() => remove(brief)}
                       aria-label={`Delete ${brief.title}`}
-                      className="rounded p-1 text-faint opacity-0 transition-opacity hover:text-alert focus:opacity-100 group-hover:opacity-100"
+                      className="rounded p-1 text-faint opacity-100 transition-opacity hover:text-alert focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
