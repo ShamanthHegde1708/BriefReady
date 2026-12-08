@@ -355,67 +355,80 @@ export function Workspace() {
     setPending(result.pendingDeliverables);
     setQuestions(result.analysis.questions);
 
-    const changed =
-      result.resolvedUnclear.length + result.resolvedMissing.length + result.addedConfirmed.length > 0;
-    const needsEmail = changed || result.analysis.questions.length > 0;
+    const latestEmail = emails[0];
+    const nextDraft = generateEmailDraft(result.analysis, {
+      tone: 'professional',
+      length: 'balanced',
+      clientName: latestEmail?.clientName,
+      senderName: user?.name,
+      projectTitle: title || undefined,
+    });
+    setGeneratedReplyDraft(nextDraft);
 
-    if (needsEmail) {
-      const latestEmail = emails[0];
-      const nextDraft = generateEmailDraft(result.analysis, {
-        tone: 'professional',
-        length: 'balanced',
-        clientName: latestEmail?.clientName,
-        senderName: user?.name,
-        projectTitle: title || undefined,
-      });
-      setGeneratedReplyDraft(nextDraft);
-
-      if (user) {
-        void (async () => {
-          try {
-            let targetBriefId = briefIdRef.current;
-            if (!targetBriefId) {
-              const createdBrief = await api<{ brief: BriefRecord }>('/briefs', {
-                method: 'POST',
-                body: JSON.stringify(
-                  briefSavePayload({
-                    title: title || 'Untitled project',
-                    originalRequest: result.analysis.originalRequest,
-                    analysis: result.analysis,
-                    briefSections: result.analysis.briefSections,
-                    deliverables: result.deliverables,
-                    pendingDeliverables: result.pendingDeliverables,
-                    questions: result.analysis.questions,
-                  }),
-                ),
-              });
-              targetBriefId = createdBrief.brief.id;
-              briefIdRef.current = targetBriefId;
-              setBriefId(targetBriefId);
-              setUpdatedAt(createdBrief.brief.updatedAt);
-            }
-
-            const savedDraft = await api<{ email: EmailRecord }>('/emails', {
+    if (user) {
+      void (async () => {
+        try {
+          let targetBriefId = briefIdRef.current;
+          if (!targetBriefId) {
+            const createdBrief = await api<{ brief: BriefRecord }>('/briefs', {
               method: 'POST',
-              body: JSON.stringify({
-                briefId: targetBriefId,
-                projectTitle: title || 'Untitled project',
-                to: latestEmail?.to ?? '',
-                clientName: latestEmail?.clientName ?? '',
-                subject: nextDraft.subject,
-                body: nextDraft.body,
-                tone: 'professional',
-                length: 'balanced',
-                attachBrief: true,
-              }),
+              body: JSON.stringify(
+                briefSavePayload({
+                  title: title || 'Untitled project',
+                  originalRequest: result.analysis.originalRequest,
+                  analysis: result.analysis,
+                  briefSections: result.analysis.briefSections,
+                  deliverables: result.deliverables,
+                  pendingDeliverables: result.pendingDeliverables,
+                  questions: result.analysis.questions,
+                }),
+              ),
             });
-            setEmails((prev) => [savedDraft.email, ...prev.filter((item) => item.id !== savedDraft.email.id)]);
-            setGeneratedReplyDraft({ ...nextDraft, record: savedDraft.email });
-          } catch {
-            /* keep local preview draft if server draft save fails */
+            targetBriefId = createdBrief.brief.id;
+            briefIdRef.current = targetBriefId;
+            setBriefId(targetBriefId);
+            setUpdatedAt(createdBrief.brief.updatedAt);
           }
-        })();
-      }
+
+          const existingUnsent = emails.find((item) => item.status === 'draft');
+          const savedDraft = existingUnsent
+            ? await api<{ email: EmailRecord }>(`/emails/${existingUnsent.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  briefId: targetBriefId,
+                  projectTitle: title || 'Untitled project',
+                  to: existingUnsent.to,
+                  clientName: existingUnsent.clientName,
+                  subject: nextDraft.subject,
+                  body: nextDraft.body,
+                  tone: existingUnsent.tone || 'professional',
+                  length: existingUnsent.length || 'balanced',
+                  attachBrief: existingUnsent.attachBrief,
+                }),
+              })
+            : await api<{ email: EmailRecord }>('/emails', {
+                method: 'POST',
+                body: JSON.stringify({
+                  briefId: targetBriefId,
+                  projectTitle: title || 'Untitled project',
+                  to: latestEmail?.to ?? '',
+                  clientName: latestEmail?.clientName ?? '',
+                  subject: nextDraft.subject,
+                  body: nextDraft.body,
+                  tone: 'professional',
+                  length: 'balanced',
+                  attachBrief: true,
+                }),
+              });
+          setEmails((prev) => [savedDraft.email, ...prev.filter((item) => item.id !== savedDraft.email.id)]);
+          setGeneratedReplyDraft({ ...nextDraft, record: savedDraft.email });
+          if (activeEmail && activeEmail.id === savedDraft.email.id) {
+            setActiveEmail(savedDraft.email);
+          }
+        } catch {
+          /* keep local preview draft if server draft save fails */
+        }
+      })();
     }
 
     notify(result.summary);
@@ -509,7 +522,8 @@ export function Workspace() {
         /* continue opening composer even if initial brief save fails */
       }
     }
-    setActiveEmail(selected ?? null);
+    const targetEmail = selected ?? generatedReplyDraft?.record ?? null;
+    setActiveEmail(targetEmail);
     setComposerOpen(true);
   };
 

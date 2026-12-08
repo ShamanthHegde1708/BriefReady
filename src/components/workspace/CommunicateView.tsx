@@ -241,7 +241,7 @@ export function CommunicateView({
                   <div className="rounded-lg border border-[color:var(--ok-line)] bg-surface/85 p-2.5 text-ink">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[10px] font-semibold uppercase tracking-wide text-[color:var(--ok-ink)]">
-                        {generatedDraft.record ? 'New follow-up draft saved' : 'Updated follow-up email draft'}
+                        {generatedDraft.record ? 'Follow-up draft updated' : 'Updated follow-up email draft'}
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -257,19 +257,21 @@ export function CommunicateView({
                         >
                           {copiedId === 'reply-draft' ? 'Copied' : 'Copy email'}
                         </button>
-                        {generatedDraft.record && onSelectEmail && (
-                          <button
-                            type="button"
-                            onClick={() => onSelectEmail(generatedDraft.record!)}
-                            className="rounded-md bg-[var(--btn-bg,var(--accent-strong))] px-2 py-0.5 text-[10px] font-medium text-[var(--btn-ink,var(--on-accent))]"
-                          >
-                            Open draft
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            generatedDraft.record && onSelectEmail
+                              ? onSelectEmail(generatedDraft.record)
+                              : onDraftEmail()
+                          }
+                          className="rounded-md bg-[var(--btn-bg,var(--accent-strong))] px-2 py-0.5 text-[10px] font-medium text-[var(--btn-ink,var(--on-accent))]"
+                        >
+                          Open draft
+                        </button>
                       </div>
                     </div>
                     <p className="mt-1 truncate text-[11px] font-medium">{generatedDraft.subject}</p>
-                    <p className="mt-0.5 line-clamp-2 text-[10px] text-muted">{generatedDraft.body}</p>
+                    <p className="mt-1 whitespace-pre-line text-[10px] leading-relaxed text-muted line-clamp-4">{generatedDraft.body}</p>
                   </div>
                 )}
               </div>

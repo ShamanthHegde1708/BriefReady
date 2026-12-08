@@ -95,12 +95,16 @@ function projectNoun(analysis: AnalysisResult, projectTitle?: string): string {
 }
 
 function acknowledgement(confirmed: ConfirmedRequirement[]): string[] {
-  return confirmed
-    .filter((c) => c.category === 'Pages' || c.category === 'Features')
+  const sorted = [...confirmed].sort((a, b) => {
+    const aReply = a.id.startsWith('conf-reply-') ? 0 : 1;
+    const bReply = b.id.startsWith('conf-reply-') ? 0 : 1;
+    return aReply - bReply;
+  });
+  return sorted
     .filter((c) => !c.title.toLowerCase().startsWith('business context'))
     .map((c) => c.title.replace(/\s*\(.*\)$/, '').toLowerCase())
     .filter((value, index, all) => all.indexOf(value) === index)
-    .slice(0, 4);
+    .slice(0, 5);
 }
 
 function joinList(items: string[]): string {
@@ -119,15 +123,18 @@ export function generateEmailDraft(
   const limit = length === 'short' ? 4 : length === 'balanced' ? 6 : 9;
   const questions = analysis.questions.slice(0, limit);
   const understand = acknowledgement(analysis.confirmed);
+  const hasReplyApplied = analysis.originalRequest.includes('--- Client reply ---');
 
   const subject =
     questions.length === 0
       ? `Scope confirmed — ${noun} project brief`
-      : tone === 'formal'
-        ? `Clarifications required — ${noun} project`
-        : tone === 'concise'
-          ? `Quick questions — ${noun} project`
-          : `A Few Quick Questions About Your ${noun} Project`;
+      : hasReplyApplied
+        ? `Follow-up questions — ${noun} project`
+        : tone === 'formal'
+          ? `Clarifications required — ${noun} project`
+          : tone === 'concise'
+            ? `Quick questions — ${noun} project`
+            : `A Few Quick Questions About Your ${noun} Project`;
 
   const lines: string[] = [INTROS[tone](client), ''];
 

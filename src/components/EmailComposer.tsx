@@ -98,7 +98,7 @@ export function EmailComposer({
       return;
     }
 
-    const sessionKey = existing ? `existing:${existing.id}` : `new:${brief?.id ?? 'standalone'}`;
+    const sessionKey = existing ? `existing:${existing.id}:${existing.updatedAt}` : `new:${brief?.id ?? 'standalone'}:${analysis?.questions.length ?? 0}:${analysis?.confirmed.length ?? 0}`;
     if (initializedKeyRef.current === sessionKey) {
       return;
     }
@@ -278,7 +278,7 @@ export function EmailComposer({
         ? await api<{ email: EmailRecord }>(`/emails/${emailId}`, { method: 'PATCH', body: JSON.stringify(payload) })
         : await api<{ email: EmailRecord }>('/emails', { method: 'POST', body: JSON.stringify(payload) });
       setEmailId(result.email.id);
-      initializedKeyRef.current = `existing:${result.email.id}`;
+      initializedKeyRef.current = `existing:${result.email.id}:${result.email.updatedAt}`;
       onSaved?.(result.email);
       if (!silent) notify('Draft saved to Client Communication.');
       return result.email;
@@ -310,7 +310,7 @@ export function EmailComposer({
           attachBrief,
         }),
       });
-      initializedKeyRef.current = `existing:${result.email.id}`;
+      initializedKeyRef.current = `existing:${result.email.id}:${result.email.updatedAt}`;
       setEmailId(result.email.id);
       setSentAt(null);
       setSentTo('');
@@ -350,7 +350,7 @@ export function EmailComposer({
           attachBrief,
         }),
       });
-      initializedKeyRef.current = `existing:${result.email.id}`;
+      initializedKeyRef.current = `existing:${result.email.id}:${result.email.updatedAt}`;
       setSentAt(result.acceptedAt);
       setSentTo(result.email.to);
       setEmailId(result.email.id);
@@ -362,7 +362,7 @@ export function EmailComposer({
       if (err instanceof ApiError && err.data && typeof err.data === 'object' && 'email' in err.data) {
         const failedEmail = err.data.email as EmailRecord | undefined;
         if (failedEmail?.id) {
-          initializedKeyRef.current = `existing:${failedEmail.id}`;
+          initializedKeyRef.current = `existing:${failedEmail.id}:${failedEmail.updatedAt}`;
           setEmailId(failedEmail.id);
           onSaved?.(failedEmail);
         }

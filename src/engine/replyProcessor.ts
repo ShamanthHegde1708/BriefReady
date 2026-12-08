@@ -29,26 +29,27 @@ interface ReplyRule {
 }
 
 const DEADLINE_PATTERN =
-  /\b(?:by|before|on)\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?\b|\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s*\d{4})?\b|\b(?:by|on)\s+\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b(?:within|in)\s+\d+\s+(?:days?|weeks?|months?)\b|\b\d{4}-\d{2}-\d{2}\b/i;
+  /\b(?:(?:by|before|on|until|around|target(?:ing)?|launch(?:ing)?)\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s*\d{4})?\b|\b(?:by|before|on)\s+\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b(?:within|in|next)\s+(?:\d+|two|three|four|five|six|eight)\s+(?:days?|weeks?|months?)\b|\b(?:by\s+)?(?:the\s+)?end\s+of\s+(?:this|next)\s+(?:week|month)\b|\bnext\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b\d{4}-\d{2}-\d{2}\b/i;
 
 const BUDGET_PATTERN =
-  /(?:\$|usd|eur|gbp|inr|rs\.?)\s?\d[\d,]*(?:\s*[-–to]+\s*(?:\$|usd|eur|gbp|inr|rs\.?)?\s?\d[\d,]*)?(?:k)?\b|\b\d[\d,]*\s*(?:usd|eur|gbp|inr|dollars?)\b|\bbudget\s+(?:is|of|around|approx(?:imately)?)\s+[$€£₹]?\s?\d[\d,]*k?\b/i;
+  /(?:\$|€|£|₹|usd|eur|gbp|inr|rs\.?)\s?\d[\d,]*(?:\s*[-–to]+\s*(?:\$|€|£|₹|usd|eur|gbp|inr|rs\.?)?\s?\d[\d,]*)?(?:k)?\b|\b\d[\d,]*(?:\s*k)?\s*(?:usd|eur|gbp|inr|dollars?|bucks)\b|\b(?:budget|spend|price|cap|allocate|allocation)\s+(?:is|of|around|approx(?:imately)?|up\s+to)?\s*[$€£₹]?\s?\d[\d,]*k?\b|\b\d+k\s+budget\b/i;
 
-const PAGE_COUNT_PATTERN = /\b\d+\s+(?:custom\s+)?(?:pages?|screens?|views?|products?)\b/i;
+const PAGE_COUNT_PATTERN =
+  /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\s+(?:custom\s+)?(?:pages?|screens?|views?|sections?|products?|items?)\b/i;
 
 const PAYMENT_PATTERN = /\b(?:stripe|paypal|razorpay|square|shopify\s+payments|apple\s+pay|upi|cod|cash\s+on\s+delivery)\b/i;
 
 const HOSTING_PATTERN =
-  /\b(?:host(?:ed|ing)?\s+(?:on|with|via)\s+[a-z0-9._-]+|vercel|netlify|aws|cloudflare|render|digitalocean|godaddy|namecheap|hostinger|we\s+will\s+handle\s+hosting|you\s+handle\s+hosting)\b/i;
+  /\b(?:host(?:ed|ing)?\s+(?:on|with|via)\s+[a-z0-9._-]+|vercel|netlify|aws|cloudflare|render|digitalocean|godaddy|namecheap|hostinger|cpanel|we\s+will\s+handle\s+hosting|you\s+handle\s+hosting|we\s+have\s+(?:a\s+)?domain|domain\s+is\s+ready)\b/i;
 
 const REVISION_PATTERN =
-  /\b\d+\s+(?:rounds?\s+of\s+revisions?|revision\s+rounds?|revisions?|iterations?|feedback\s+rounds?)\b|\bunlimited\s+revisions?\b/i;
+  /\b(?:\d+|one|two|three|four|five)\s+(?:rounds?\s+of\s+revisions?|revision\s+rounds?|revisions?|iterations?|feedback\s+rounds?|rounds?)\b|\bunlimited\s+revisions?\b/i;
 
 const CONTENT_PATTERN =
-  /\b(?:i|we|our\s+team|you|your\s+team)\s+(?:will\s+)?(?:provide|supply|write|handle|send|share)\s+(?:all\s+)?(?:the\s+)?(?:copy|text|content|descriptions|images|photos|photography|assets|logo)\b|\b(?:copy|content|photos)\s+by\s+(?:us|client|you)\b/i;
+  /\b(?:i|we|our\s+team|you|your\s+team)\s+(?:will\s+|can\s+)?(?:provide|supply|write|handle|send|share|prepare|create|design)\s+(?:all\s+)?(?:the\s+)?(?:copy|text|content|descriptions|images|photos|photography|assets|logo|branding)\b|\b(?:copy|content|photos|logo)\s+(?:by|from)\s+(?:us|client|you)\b|\bno\s+logo\s+yet\b/i;
 
 const DESIGN_REF_PATTERN =
-  /\b(?:minimalist|editorial|brutalist|luxury|bold\s+typography|playful|clean\s+minimal)\b|https?:\/\/\S+|\breference\s+sites?\s*[:\-]?\s*[^.!?\n]+/i;
+  /\b(?:minimalist|minimal|editorial|brutalist|luxury|bold\s+typography|playful|clean\s+minimal|corporate|warm\s+palette|dark\s+mode|light\s+mode|clean\s+style)\b|https?:\/\/\S+|\breference\s+sites?\s*[:\-]?\s*[^.!?\n]+/i;
 
 const ACCEPTANCE_PATTERN =
   /\b(?:acceptance\s+criteria|sign-?off|definition\s+of\s+done|approved\s+when|ready\s+when)\b[^.!?\n]*/i;
@@ -124,7 +125,13 @@ function isUnclearResolved(item: UnclearRequirement, reply: string): boolean {
     return BUDGET_PATTERN.test(reply);
   }
   if (/logo/.test(phrase)) {
-    return DEADLINE_PATTERN.test(reply) || /\blogo\b.*\b(?:ready|sent|attached|next\s+week|tomorrow|monday|tuesday|wednesday|thursday|friday)\b/i.test(reply);
+    return (
+      DEADLINE_PATTERN.test(reply) ||
+      CONTENT_PATTERN.test(reply) ||
+      /\blogo\b.*\b(?:ready|sent|send|share|attached|next\s+week|tomorrow|monday|tuesday|wednesday|thursday|friday|yet|you\s+design)\b/i.test(
+        reply,
+      )
+    );
   }
   if (/feature|simple/.test(phrase)) {
     return PAGE_COUNT_PATTERN.test(reply) || /\b(?:cart|dashboard|blog|cms|search|booking|auth|login|dark\s+mode|analytics|contact\s+form)\b/i.test(reply);

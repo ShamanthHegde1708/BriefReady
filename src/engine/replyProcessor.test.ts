@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { generateEmailDraft } from '../lib/emailDraft';
 import { analyzeClientRequest } from './analyzer';
 import { applyClientReply } from './replyProcessor';
 
@@ -43,5 +44,23 @@ describe('applyClientReply', () => {
 
     expect(updated.analysis.unclear.some((u) => /modern|soon/i.test(u.phrase))).toBe(true);
     expect(updated.analysis.questions.some((q) => /modern|visual direction|deadline|soon/i.test(`${q.question} ${q.context}`))).toBe(true);
+  });
+
+  it('handles natural reply phrasing and changes the generated email draft', () => {
+    const initial = analyzeClientRequest(
+      'Hi, I need a modern e-commerce website. Finish it ASAP and I will share the logo later.',
+    );
+    const draftBefore = generateEmailDraft(initial, { tone: 'professional', length: 'balanced' });
+
+    const naturalReply =
+      'Budget is 5000, target launch March 20, five pages, minimal style, we will send the logo and copy, two revisions.';
+    const updated = applyClientReply(initial, naturalReply, initial.deliverables, initial.pendingDeliverables);
+    const draftAfter = generateEmailDraft(updated.analysis, { tone: 'professional', length: 'balanced' });
+
+    expect(updated.addedConfirmed.some((c) => c.category === 'Budget')).toBe(true);
+    expect(updated.addedConfirmed.some((c) => c.category === 'Deadline')).toBe(true);
+    expect(draftAfter.subject).not.toBe(draftBefore.subject);
+    expect(draftAfter.body).not.toBe(draftBefore.body);
+    expect(draftAfter.body.toLowerCase()).toContain('stated budget');
   });
 });
