@@ -1,9 +1,11 @@
 import { ArrowRight, FileText, Plus, Search, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { EmptyState, PageHeading } from '../components/ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ConfirmDeleteModal, EmptyState, PageHeading, RollingNumber } from '../components/ui';
 import { api } from '../lib/api';
-import { BRIEF_STATUS, plural, relativeTime } from '../lib/format';
+import { BRIEF_STATUS, relativeTime } from '../lib/format';
+import { navigateWithViewTransition, radialNavigate } from '../lib/motion';
 import type { BriefRecord } from '../lib/records';
 import { useToast } from '../lib/toast';
 
@@ -11,10 +13,14 @@ type Filter = 'all' | 'draft' | 'in_review' | 'ready';
 
 export function Briefs() {
   const { notify } = useToast();
+  const navigate = useNavigate();
   const [briefs, setBriefs] = useState<BriefRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [deleteTarget, setDeleteTarget] = useState<BriefRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletingIdsRef = useRef<Set<string>>(new Set());
 
   const load = () => {
     api<{ briefs: BriefRecord[] }>('/briefs')
@@ -37,14 +43,25 @@ export function Briefs() {
       );
   }, [briefs, filter, search]);
 
-  const remove = async (brief: BriefRecord) => {
-    if (!window.confirm(`Delete “${brief.title}”? This cannot be undone.`)) return;
+  const confirmDelete = async () => {
+    const brief = deleteTarget;
+    if (!brief || deletingIdsRef.current.has(brief.id)) return;
+
+    setDeleting(true);
+    deletingIdsRef.current.add(brief.id);
+    const snapshot = briefs;
+    setBriefs((prev) => prev.filter((item) => item.id !== brief.id));
+    setDeleteTarget(null);
+    notify('Brief deleted.');
+
     try {
       await api(`/briefs/${brief.id}`, { method: 'DELETE' });
-      setBriefs((prev) => prev.filter((item) => item.id !== brief.id));
-      notify('Brief deleted.');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not delete the brief.', 'error');
+      setBriefs(snapshot);
+      notify(err instanceof Error ? err.message : 'Could not delete the brief. Restored.', 'error');
+    } finally {
+      deletingIdsRef.current.delete(brief.id);
+      setDeleting(false);
     }
   };
 
@@ -55,7 +72,15 @@ export function Briefs() {
         title="Every project, one honest record."
         description="Open a brief to continue where you left off. Only confirmed client facts are ever treated as scope."
         action={
-          <Link to="/workspace" className="btn btn-primary btn-sm">
+          <Link
+            to="/workspace"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              radialNavigate(navigate, '/workspace', e);
+            }}
+            className="btn btn-primary btn-sm"
+          >
             <Plus className="h-4 w-4" /> Create New Brief
           </Link>
         }
@@ -94,13 +119,28 @@ export function Briefs() {
             </button>
           ))}
         </div>
-        <span className="ml-auto font-mono text-[11px] text-faint">{plural(visible.length, 'brief')}</span>
+        <span className="ml-auto font-mono text-[11px] text-faint">
+          <RollingNumber value={visible.length} /> {visible.length === 1 ? 'brief' : 'briefs'}
+        </span>
       </div>
 
       {loading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2, 3].map((item) => (
-            <div key={item} className="skeleton h-44 rounded-2xl" />
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <div key={item} className="flex flex-col rounded-2xl border border-[color:var(--alpha-border)] bg-surface p-4">
+              <div className="flex items-center justify-between">
+                <div className="skeleton h-5 w-24 rounded-full" />
+                <div className="skeleton h-5 w-16 rounded-full" />
+              </div>
+              <div className="skeleton mt-4 h-5 w-3/4 rounded" />
+              <div className="skeleton mt-2 h-3 w-full rounded" />
+              <div className="skeleton mt-1.5 h-3 w-2/3 rounded" />
+              <div className="mt-4 grid grid-cols-3 gap-1.5">
+                <div className="skeleton h-10 rounded-lg" />
+                <div className="skeleton h-10 rounded-lg" />
+                <div className="skeleton h-10 rounded-lg" />
+              </div>
+            </div>
           ))}
         </div>
       ) : briefs.length === 0 ? (
@@ -119,12 +159,16 @@ export function Briefs() {
           No briefs match those filters.
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((brief) => {
+        <ul className="fade-in grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((brief, idx) => {
             const meta = BRIEF_STATUS[brief.status] ?? BRIEF_STATUS.draft;
             const open = (brief.analysis?.unclear.length ?? 0) + (brief.analysis?.missing.length ?? 0);
             return (
-              <li key={brief.id} className="interactive-card interactive-tilt group relative flex flex-col rounded-2xl border border-line bg-surface p-4">
+              <li
+                key={brief.id}
+                style={{ '--stagger-index': idx } as CSSProperties}
+                className="interactive-card interactive-tilt spring-interactive press-card stagger-item group relative flex flex-col rounded-2xl border border-line bg-surface p-4"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="chip !text-[10px]">
                     <FileText className="h-3 w-3 text-accent" /> Project brief
@@ -138,8 +182,20 @@ export function Briefs() {
                   </span>
                 </div>
 
-                <Link to={`/workspace?brief=${brief.id}`} className="mt-3 block flex-1">
-                  <h2 className="line-clamp-2 text-lg leading-snug text-ink group-hover:text-accent-strong">{brief.title}</h2>
+                <Link
+                  to={`/workspace?brief=${brief.id}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    const cardEl = e.currentTarget.closest('li');
+                    if (cardEl) cardEl.style.viewTransitionName = 'brief-morph-card';
+                    const titleEl = e.currentTarget.querySelector<HTMLElement>('[data-morph-title]');
+                    if (titleEl) titleEl.style.viewTransitionName = 'brief-morph-title';
+                    navigateWithViewTransition(navigate, `/workspace?brief=${brief.id}`, brief.id);
+                  }}
+                  className="mt-3 block flex-1"
+                >
+                  <h2 data-morph-title className="line-clamp-2 text-lg leading-snug text-ink group-hover:text-accent-strong">{brief.title}</h2>
                   <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-muted">
                     {brief.originalRequest || 'No original request saved.'}
                   </p>
@@ -167,7 +223,7 @@ export function Briefs() {
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => remove(brief)}
+                      onClick={() => setDeleteTarget(brief)}
                       aria-label={`Delete ${brief.title}`}
                       className="rounded p-1 text-faint opacity-100 transition-opacity hover:text-alert focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                     >
@@ -187,6 +243,32 @@ export function Briefs() {
           })}
         </ul>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Delete project brief?"
+        description="This permanently removes the brief and its linked scope records."
+        itemName={deleteTarget?.title}
+        consequence="Confirmed scope items, clarifications, version snapshots, and saved drafts tied to this project will no longer be accessible. This cannot be undone."
+        confirmLabel="Delete permanently"
+        cancelLabel="Keep brief"
+        busy={deleting}
+      >
+        {deleteTarget && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="chip chip-ok !text-[10px]">
+              {deleteTarget.analysis?.confirmed.length ?? 0} confirmed
+            </span>
+            <span className="chip chip-warn !text-[10px]">
+              {(deleteTarget.analysis?.unclear.length ?? 0) + (deleteTarget.analysis?.missing.length ?? 0)} open
+              decisions
+            </span>
+            <span className="ml-auto text-faint">Updated {relativeTime(deleteTarget.updatedAt)}</span>
+          </div>
+        )}
+      </ConfirmDeleteModal>
     </div>
   );
 }

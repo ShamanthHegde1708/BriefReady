@@ -26,6 +26,7 @@
     if (stored && (stored.motionMode === 'expressive' || stored.motionMode === 'calm')) {
       root.dataset.motion = stored.motionMode;
     }
+    root.dataset.focusMode = stored && stored.focusMode === true ? 'true' : 'false';
     var size = Number(stored && stored.fontSize);
     if (Number.isFinite(size) && size >= 12 && size <= 24) {
       root.style.setProperty('--ui-size', size + 'px');

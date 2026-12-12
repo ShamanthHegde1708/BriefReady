@@ -218,4 +218,37 @@ describe('EmailComposer & record helpers', () => {
     expect(screen.getByText('Your questions are on their way.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Duplicate as new draft/i })).toBeTruthy();
   });
+
+  it('portals EmailComposer to document.body outside transformed route containers', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ configured: false, provider: null, from: null, source: null }),
+      })),
+    );
+
+    const { container } = render(
+      <div className="page-dir-forward" data-testid="transformed-parent">
+        <AuthProvider>
+          <ToastProvider>
+            <EmailComposer
+              open
+              onClose={() => undefined}
+              brief={SAMPLE_BRIEF}
+              analysis={SAMPLE_ANALYSIS}
+              userName="Jordan Ellis"
+              userEmail="jordan@studio.test"
+            />
+          </ToastProvider>
+        </AuthProvider>
+      </div>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Email composer' });
+    expect(dialog).toBeTruthy();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(dialog.className).toContain('h-[100dvh]');
+  });
 });

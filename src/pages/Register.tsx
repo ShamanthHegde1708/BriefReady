@@ -94,7 +94,7 @@ export function Register() {
                 onChange={(event) => setName(event.target.value)}
                 aria-describedby={describedBy}
                 placeholder="Jordan Ellis"
-                className="input !pl-9"
+                className={`input !pl-9 ${error && name.trim().length < 2 ? 'input-error' : ''}`}
               />
             </div>
           )}
@@ -112,7 +112,7 @@ export function Register() {
                 onChange={(event) => setEmail(event.target.value)}
                 aria-describedby={describedBy}
                 placeholder="you@studio.com"
-                className="input !pl-9"
+                className={`input !pl-9 ${error && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? 'input-error' : ''}`}
               />
             </div>
           )}
@@ -131,7 +131,7 @@ export function Register() {
                   onChange={(event) => setPassword(event.target.value)}
                   aria-describedby={describedBy}
                   placeholder="Create a password"
-                  className="input !pl-9 !pr-11"
+                  className={`input !pl-9 !pr-11 ${error && password.length < 8 ? 'input-error' : ''}`}
                 />
                 <button
                   type="button"
@@ -181,7 +181,7 @@ export function Register() {
                 onChange={(event) => setConfirm(event.target.value)}
                 aria-describedby={describedBy}
                 placeholder="Repeat your password"
-                className="input !pl-9"
+                className={`input !pl-9 ${confirm && confirm !== password ? 'input-error' : ''}`}
               />
             </div>
           )}

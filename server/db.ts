@@ -15,6 +15,24 @@ export interface UserMailConfig {
   updatedAt: string;
 }
 
+export interface ReminderSettings {
+  autoRemindEnabled: boolean;
+  cadenceDays: number;
+  remindApprovals: boolean;
+  remindQuestions: boolean;
+  remindOverdue: boolean;
+  lastSweepAt: string | null;
+}
+
+export interface UserGoogleCalendarConfig {
+  connectedEmail?: string;
+  calendarId?: string;
+  encryptedAccessToken?: string;
+  encryptedRefreshToken?: string;
+  tokenExpiresAt?: string;
+  updatedAt: string;
+}
+
 export interface UserRecord {
   id: string;
   name: string;
@@ -29,6 +47,11 @@ export interface UserRecord {
   salt: string;
   createdAt: string;
   mailConfig?: UserMailConfig | null;
+  reminderSettings?: ReminderSettings;
+  calendarFeedToken?: string;
+  calendarFeedTokenHash?: string;
+  encryptedCalendarFeedToken?: string;
+  googleCalendar?: UserGoogleCalendarConfig | null;
 }
 
 export interface TwoFactorChallengeRecord {
@@ -100,6 +123,183 @@ export interface EmailRecord {
   updatedAt: string;
 }
 
+export interface ReminderRecord {
+  id: string;
+  userId: string;
+  briefId: string | null;
+  projectTitle: string;
+  kind: 'pending_approval' | 'unanswered_questions' | 'overdue_feedback';
+  targetRefId: string;
+  clientName: string;
+  clientEmail: string;
+  summary: string;
+  openCount: number;
+  dueAt: string;
+  status: 'pending' | 'overdue' | 'sent' | 'dismissed';
+  autoSend: boolean;
+  sentCount: number;
+  lastSentAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TimelineTaskRecord {
+  id: string;
+  title: string;
+  owner: 'Developer' | 'Client';
+  dueDate: string;
+  completed: boolean;
+  estimatedHours: number;
+  reminderMinutes: number;
+}
+
+export interface TimelinePhaseRecord {
+  id: string;
+  number: string;
+  title: string;
+  milestoneTitle: string;
+  targetDate: string;
+  summary: string;
+  tasks: TimelineTaskRecord[];
+}
+
+export interface ProjectTimelineRecord {
+  id: string;
+  userId: string;
+  briefId: string | null;
+  projectTitle: string;
+  startDate: string;
+  targetLaunchDate: string;
+  phases: TimelinePhaseRecord[];
+  googleSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApprovalEventRecord {
+  id: string;
+  type: 'created' | 'shared' | 'viewed' | 'approved' | 'changes_requested';
+  actor: string;
+  timestamp: string;
+  version: string;
+  note: string;
+}
+
+export interface ApprovalRecord {
+  id: string;
+  userId: string;
+  briefId: string | null;
+  projectTitle: string;
+  kind: 'brief' | 'quotation' | 'scope_change';
+  version: string;
+  title: string;
+  summary: string;
+  quotationAmount: string;
+  items: string[];
+  snapshotHash: string;
+  shareTokenHash: string;
+  encryptedShareToken: string;
+  status: 'pending' | 'approved' | 'changes_requested';
+  clientName: string;
+  clientEmail: string;
+  acknowledgementText: string;
+  signedByName: string | null;
+  signedByEmail: string | null;
+  signedAt: string | null;
+  clientComment: string | null;
+  events: ApprovalEventRecord[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CourtroomEvidenceClass =
+  | 'Explicitly promised'
+  | 'Implied'
+  | 'Mentioned but unconfirmed'
+  | 'Out of scope'
+  | 'Contradictory'
+  | 'Insufficient evidence';
+
+export interface CourtroomEvidenceItem {
+  id: string;
+  label: string;
+  sourceType:
+    | 'original_request'
+    | 'project_brief'
+    | 'confirmed_requirement'
+    | 'clarification'
+    | 'scope_change'
+    | 'communication'
+    | 'approval'
+    | 'supporting_doc';
+  sourceTitle: string;
+  excerpt: string;
+  timestamp?: string;
+  classification: CourtroomEvidenceClass;
+  relevanceScore: number;
+}
+
+export interface CourtroomTurn {
+  id: string;
+  stage: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  stageTitle: string;
+  speakerRole: 'judge' | 'client_lawyer' | 'developer_lawyer';
+  speakerName: string;
+  headline: string;
+  statement: string;
+  citedEvidenceIds: string[];
+  questionPrompt?: string;
+  timestamp: string;
+}
+
+export type CourtroomVerdictOutcome =
+  | 'Developer fulfilled the agreed requirements.'
+  | "Client's claim is supported by the original agreement."
+  | 'The requirement was ambiguous and should have been clarified.'
+  | 'The feature was introduced after the agreed scope.'
+  | 'Insufficient evidence to reach a conclusion.';
+
+export interface CourtroomVerdict {
+  outcome: CourtroomVerdictOutcome;
+  summaryOfDispute: string;
+  clientStrongestArguments: string[];
+  developerStrongestArguments: string[];
+  supportingEvidenceClient: string[];
+  supportingEvidenceDeveloper: string[];
+  missingOrUnclearRequirements: string[];
+  contradictionsIdentified: string[];
+  finalAssessment: string;
+  confidenceLevel: 'High' | 'Medium' | 'Low';
+  confidencePercent: number;
+  confidenceReasoning: string;
+  recommendedResolution: string;
+  disclaimer: string;
+}
+
+export interface CourtroomCaseRecord {
+  id: string;
+  userId: string;
+  briefId: string | null;
+  projectTitle: string;
+  caseTitle: string;
+  clientName: string;
+  developerName: string;
+  disputedFeature: string;
+  claimSummary: string;
+  supportingDocs: { id: string; title: string; content: string; addedAt: string }[];
+  aiMode: 'openai' | 'gemini' | 'anthropic' | 'evidence-engine';
+  aiNotice: string;
+  status: 'in_session' | 'verdict_delivered';
+  currentStage: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  evidence: CourtroomEvidenceItem[];
+  turns: CourtroomTurn[];
+  benchAnswers: { question: string; answer: string; answeredAt: string }[];
+  verdict: CourtroomVerdict | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DbShape {
   users: UserRecord[];
   sessions: SessionRecord[];
@@ -108,6 +308,10 @@ export interface DbShape {
   deleteChallenges: DeleteChallengeRecord[];
   briefs: BriefRecord[];
   emails: EmailRecord[];
+  reminders: ReminderRecord[];
+  timelines: ProjectTimelineRecord[];
+  approvals: ApprovalRecord[];
+  courtroomCases: CourtroomCaseRecord[];
 }
 
 const emptyDb = (): DbShape => ({
@@ -118,6 +322,10 @@ const emptyDb = (): DbShape => ({
   deleteChallenges: [],
   briefs: [],
   emails: [],
+  reminders: [],
+  timelines: [],
+  approvals: [],
+  courtroomCases: [],
 });
 
 function normalizeDbShape(parsed: Partial<DbShape> | null | undefined): DbShape {
@@ -129,6 +337,10 @@ function normalizeDbShape(parsed: Partial<DbShape> | null | undefined): DbShape 
     deleteChallenges: Array.isArray(parsed?.deleteChallenges) ? parsed.deleteChallenges : [],
     briefs: Array.isArray(parsed?.briefs) ? parsed.briefs : [],
     emails: Array.isArray(parsed?.emails) ? parsed.emails : [],
+    reminders: Array.isArray(parsed?.reminders) ? parsed.reminders : [],
+    timelines: Array.isArray(parsed?.timelines) ? parsed.timelines : [],
+    approvals: Array.isArray(parsed?.approvals) ? parsed.approvals : [],
+    courtroomCases: Array.isArray(parsed?.courtroomCases) ? parsed.courtroomCases : [],
   };
 }
 
@@ -190,6 +402,10 @@ function shouldUseSsl(connectionString: string): boolean {
   return true;
 }
 
+function shouldRejectUnauthorizedSsl(): boolean {
+  return process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true';
+}
+
 function getPool(connectionString: string): Pool {
   if (pool && poolUrl === connectionString) return pool;
   if (pool) {
@@ -198,7 +414,7 @@ function getPool(connectionString: string): Pool {
   pool = new Pool({
     connectionString,
     max: 3,
-    ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: false } : undefined,
+    ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: shouldRejectUnauthorizedSsl() } : undefined,
   });
   poolUrl = connectionString;
   schemaReadyUrl = null;

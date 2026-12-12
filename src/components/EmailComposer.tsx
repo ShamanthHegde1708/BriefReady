@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { AnalysisResult } from '../types';
 import { api, ApiError } from '../lib/api';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -30,7 +31,8 @@ import { formatEmailBriefAttachment, type BriefRecord, type EmailRecord, type Em
 import { useToast } from '../lib/toast';
 import { formatDate } from '../lib/format';
 import { EmailDeliverySetup } from './EmailDeliverySetup';
-import { Field, FormError, Spinner } from './ui';
+import { MorphIcon } from './MotionPrimitives';
+import { DropdownSelect, Field, FormError, Spinner } from './ui';
 
 interface EmailComposerProps {
   open: boolean;
@@ -393,16 +395,16 @@ export function EmailComposer({
 
   const configured = status?.configured ?? false;
 
-  return (
+  const composerMarkup = (
     <div className="fixed inset-0 z-[72] flex justify-end bg-[rgba(20,16,32,0.42)] backdrop-blur-sm">
       <button type="button" aria-label="Close email composer" className="absolute inset-0 cursor-default" onClick={onClose} />
       <aside
         role="dialog"
         aria-modal="true"
-        className="slide-panel relative flex h-full w-full max-w-[43rem] flex-col border-l border-line bg-canvas/85 backdrop-blur-2xl"
+        className="slide-panel relative flex h-[100dvh] max-h-[100dvh] w-full max-w-[43rem] flex-col border-l border-line bg-canvas/90 backdrop-blur-2xl"
         aria-label="Email composer"
       >
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-surface/70 px-4 py-3.5 backdrop-blur-xl sm:px-5 sm:py-4">
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-line bg-surface/75 px-4 py-3.5 backdrop-blur-xl sm:px-5 sm:py-4">
           <div className="min-w-0">
             <p className="eyebrow">Client Connect</p>
             <h2 className="mt-1 text-lg text-ink sm:text-xl">{isSent ? 'Sent client email' : 'Draft email to client'}</h2>
@@ -423,7 +425,11 @@ export function EmailComposer({
               </button>
             )}
             <button type="button" onClick={handleCopy} className="btn btn-secondary btn-sm">
-              {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+              <MorphIcon
+                active={copied}
+                inactive={<Copy className="h-3.5 w-3.5" />}
+                activeIcon={<Check className="h-3.5 w-3.5 text-ok" />}
+              />
               {copied ? 'Copied' : 'Copy'}
             </button>
             <button type="button" onClick={onClose} className="icon-btn" aria-label="Close composer">
@@ -432,7 +438,7 @@ export function EmailComposer({
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="space-y-4 px-5 py-5">
             {sentAt && (
               <div className="flex items-start gap-3 rounded-xl border border-[color:var(--ok-line)] bg-[color:var(--ok-bg)] px-4 py-3">
@@ -623,36 +629,34 @@ export function EmailComposer({
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <p className="label">Tone</p>
-                <select
+                <DropdownSelect<EmailTone>
                   value={tone}
                   disabled={isSent}
-                  onChange={(event) => applyTone(event.target.value as EmailTone)}
-                  className="select !py-2 text-sm disabled:opacity-75"
-                  aria-label="Email tone"
-                >
-                  {TONES.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={applyTone}
+                  ariaLabel="Email tone"
+                  size="sm"
+                  options={TONES.map((item) => ({
+                    value: item.id,
+                    label: item.label,
+                    description: item.description,
+                  }))}
+                />
                 <p className="hint mt-1">{TONES.find((item) => item.id === tone)?.description}</p>
               </div>
               <div>
                 <p className="label">Length</p>
-                <select
+                <DropdownSelect<EmailLength>
                   value={length}
                   disabled={isSent}
-                  onChange={(event) => applyLength(event.target.value as EmailLength)}
-                  className="select !py-2 text-sm disabled:opacity-75"
-                  aria-label="Email length"
-                >
-                  {LENGTHS.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label} — {item.description}
-                    </option>
-                  ))}
-                </select>
+                  onChange={applyLength}
+                  ariaLabel="Email length"
+                  size="sm"
+                  options={LENGTHS.map((item) => ({
+                    value: item.id,
+                    label: item.label,
+                    description: item.description,
+                  }))}
+                />
                 <button
                   type="button"
                   onClick={() => regenerate()}
@@ -725,7 +729,7 @@ export function EmailComposer({
           </div>
         </div>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3 sm:px-5 sm:py-3.5">
+        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3 sm:px-5 sm:py-3.5">
           {isSent ? (
             <button type="button" onClick={duplicateAsDraft} disabled={saving} className="btn btn-secondary btn-sm">
               {saving ? <Spinner /> : <Copy className="h-3.5 w-3.5" />}
@@ -773,7 +777,7 @@ export function EmailComposer({
 
         {confirming && (
           <div className="absolute inset-0 z-10 flex flex-col justify-end bg-[rgba(20,19,25,0.45)] p-4 sm:items-center sm:justify-center">
-            <div className="pop-in max-h-[85vh] w-full overflow-y-auto rounded-2xl border border-line bg-surface p-5 shadow-xl sm:max-w-xl">
+            <div className="pop-in max-h-[85dvh] w-full overflow-y-auto rounded-2xl border border-line bg-surface p-5 shadow-xl sm:max-w-xl">
               <h3 className="text-xl text-ink">Send this email?</h3>
               <p className="mt-1 text-xs leading-relaxed text-muted">
                 Check the recipient and full message. BriefReady only reports success once your email provider accepts it.
@@ -818,4 +822,6 @@ export function EmailComposer({
       </aside>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(composerMarkup, document.body) : composerMarkup;
 }

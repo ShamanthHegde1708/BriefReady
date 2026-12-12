@@ -1,15 +1,30 @@
-import { randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { db, mutate, newId, syncDb } from './db.js';
-import type { BriefRecord, DbShape, EmailRecord, UserMailConfig, UserRecord } from './db.js';
+import type {
+  ApprovalEventRecord,
+  ApprovalRecord,
+  BriefRecord,
+  CourtroomCaseRecord,
+  DbShape,
+  EmailRecord,
+  ProjectTimelineRecord,
+  ReminderRecord,
+  ReminderSettings,
+  UserMailConfig,
+  UserRecord,
+} from './db.js';
 import { loadEnv } from './env.js';
 import { mailConfig, sendMail, verifySmtpConfig } from './mailer.js';
+import { runCourtroomSimulation } from './courtroom.js';
+import { buildTimelineIcs, generateTimelineFromBrief } from '../src/engine/timelineGenerator.js';
 import {
   MAX_PASSWORD_LENGTH,
   cleanText,
+  decryptSecret,
   encryptSecret,
   hashPassword,
   hashToken,
@@ -122,13 +137,30 @@ function originIsAllowed(req: Request): boolean {
     }
   })();
 
-  const matchesAllowedHost = (candidateHost: string) =>
-    candidateHost === req.headers.host || (allowedHost ? candidateHost === allowedHost : false);
+  const isLoopbackHostname = (hostname: string) =>
+    hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
+
+  const matchesAllowedHost = (candidateUrl: URL) => {
+    const candidateHost = candidateUrl.host;
+    if (candidateHost === req.headers.host || (allowedHost ? candidateHost === allowedHost : false)) {
+      return true;
+    }
+    const reqHostHeader = String(req.headers.host ?? '');
+    try {
+      const reqUrl = new URL(`http://${reqHostHeader}`);
+      if (isLoopbackHostname(candidateUrl.hostname) && isLoopbackHostname(reqUrl.hostname)) {
+        return true;
+      }
+    } catch {
+      /* ignore malformed host header */
+    }
+    return false;
+  };
 
   const origin = req.headers.origin;
   if (origin) {
     try {
-      return matchesAllowedHost(new URL(origin).host);
+      return matchesAllowedHost(new URL(origin));
     } catch {
       return false;
     }
@@ -137,7 +169,7 @@ function originIsAllowed(req: Request): boolean {
   const referer = req.headers.referer;
   if (referer) {
     try {
-      return matchesAllowedHost(new URL(referer).host);
+      return matchesAllowedHost(new URL(referer));
     } catch {
       return false;
     }
@@ -164,7 +196,7 @@ app.use('/api', async (req, res, next) => {
 });
 
 interface AuthedRequest extends Request {
-  user?: { id: string; name: string; email: string };
+  user?: { id: string; name: string; email: string; tokenHash?: string };
 }
 
 async function findUserBySession(req: Request) {
@@ -182,7 +214,14 @@ async function findUserBySession(req: Request) {
   }
   const user = state.users.find((u) => u.id === session.userId);
   if (!user) return null;
-  return { id: user.id, name: user.name, email: user.email, persistent: Boolean(session.persistent), token };
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    persistent: Boolean(session.persistent),
+    token,
+    tokenHash: hashed,
+  };
 }
 
 async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
@@ -191,7 +230,7 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
     res.status(401).json({ error: 'Please sign in to continue.' });
     return;
   }
-  req.user = { id: user.id, name: user.name, email: user.email };
+  req.user = { id: user.id, name: user.name, email: user.email, tokenHash: user.tokenHash };
   next();
 }
 
@@ -608,6 +647,58 @@ app.patch('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
   res.json({ user: publicUser(updatedUser) });
 });
 
+app.post('/api/auth/change-password', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`change-pw:${req.user!.id}`, 10, 15 * 60_000)) {
+    res.status(429).json({ error: 'Too many password change attempts. Please wait a few minutes.' });
+    return;
+  }
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (!currentPassword) {
+    res.status(400).json({ error: 'Enter your current password.' });
+    return;
+  }
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: 'Your new password needs at least 8 characters.' });
+    return;
+  }
+  if (newPassword.length > MAX_PASSWORD_LENGTH) {
+    res.status(400).json({ error: 'Your new password is too long.' });
+    return;
+  }
+
+  const user = db().users.find((u) => u.id === req.user!.id);
+  if (!user) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  if (!verifyPassword(currentPassword, user.salt, user.passwordHash)) {
+    res.status(401).json({ error: 'Your current password is incorrect.' });
+    return;
+  }
+  if (verifyPassword(newPassword, user.salt, user.passwordHash)) {
+    res.status(400).json({ error: 'Choose a new password that is different from your current password.' });
+    return;
+  }
+
+  const { salt, hash } = hashPassword(newPassword);
+  const currentHash = req.user!.tokenHash;
+  await mutate((state) => {
+    const target = state.users.find((u) => u.id === user.id);
+    if (target) {
+      target.salt = salt;
+      target.passwordHash = hash;
+    }
+    if (currentHash) {
+      state.sessions = state.sessions.filter(
+        (s) => s.userId !== user.id || s.tokenHash === currentHash,
+      );
+    }
+  });
+
+  res.json({ ok: true });
+});
+
 app.put('/api/auth/2fa', requireAuth, async (req: AuthedRequest, res) => {
   if (!rateLimit(`2fa-toggle:${req.user!.id}`, 20, 10 * 60_000)) {
     res.status(429).json({ error: 'Too many security changes. Please wait a few minutes.' });
@@ -642,6 +733,58 @@ app.put('/api/auth/2fa', requireAuth, async (req: AuthedRequest, res) => {
     return;
   }
   res.json({ user: publicUser(updatedUser) });
+});
+
+app.post('/api/auth/change-password', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`change-pw:${req.user!.id}`, 10, 15 * 60_000)) {
+    res.status(429).json({ error: 'Too many password change attempts. Please wait a few minutes.' });
+    return;
+  }
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (!currentPassword) {
+    res.status(400).json({ error: 'Enter your current password.' });
+    return;
+  }
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: 'Your new password needs at least 8 characters.' });
+    return;
+  }
+  if (newPassword.length > MAX_PASSWORD_LENGTH) {
+    res.status(400).json({ error: 'Your new password is too long.' });
+    return;
+  }
+
+  const user = db().users.find((u) => u.id === req.user!.id);
+  if (!user) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  if (!verifyPassword(currentPassword, user.salt, user.passwordHash)) {
+    res.status(401).json({ error: 'Your current password is incorrect.' });
+    return;
+  }
+  if (verifyPassword(newPassword, user.salt, user.passwordHash)) {
+    res.status(400).json({ error: 'Choose a new password that is different from your current password.' });
+    return;
+  }
+
+  const { salt, hash } = hashPassword(newPassword);
+  const currentHash = req.user!.tokenHash;
+  await mutate((state) => {
+    const target = state.users.find((u) => u.id === user.id);
+    if (target) {
+      target.salt = salt;
+      target.passwordHash = hash;
+    }
+    if (currentHash) {
+      state.sessions = state.sessions.filter(
+        (s) => s.userId !== user.id || s.tokenHash === currentHash,
+      );
+    }
+  });
+
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/delete-account/request', requireAuth, async (req: AuthedRequest, res) => {
@@ -749,6 +892,10 @@ app.post('/api/auth/delete-account/confirm', requireAuth, async (req: AuthedRequ
     state.deleteChallenges = state.deleteChallenges.filter((c) => c.userId !== userId);
     state.briefs = state.briefs.filter((b) => b.userId !== userId);
     state.emails = state.emails.filter((e) => e.userId !== userId);
+    state.reminders = state.reminders.filter((r) => r.userId !== userId);
+    state.timelines = state.timelines.filter((t) => t.userId !== userId);
+    state.approvals = state.approvals.filter((a) => a.userId !== userId);
+    state.courtroomCases = state.courtroomCases.filter((c) => c.userId !== userId);
   });
 
   clearSessionCookie(req, res);
@@ -989,6 +1136,10 @@ app.delete('/api/briefs/:id', requireAuth, async (req: AuthedRequest, res) => {
   await mutate((state) => {
     state.briefs = state.briefs.filter((b) => b.id !== existing.id);
     state.emails = state.emails.map((e) => (e.briefId === existing.id ? { ...e, briefId: null } : e));
+    state.reminders = state.reminders.filter((r) => r.briefId !== existing.id);
+    state.timelines = state.timelines.filter((t) => t.briefId !== existing.id);
+    state.approvals = state.approvals.map((a) => (a.briefId === existing.id ? { ...a, briefId: null } : a));
+    state.courtroomCases = state.courtroomCases.map((c) => (c.briefId === existing.id ? { ...c, briefId: null } : c));
   });
   res.json({ ok: true });
 });
@@ -1535,6 +1686,1167 @@ app.post('/api/emails/send', requireAuth, async (req: AuthedRequest, res) => {
   }
 
   res.json({ email: record, acceptedAt: record.sentAt });
+});
+
+/* ----------------------------------------------------- auto reminders */
+
+const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
+  autoRemindEnabled: true,
+  cadenceDays: 3,
+  remindApprovals: true,
+  remindQuestions: true,
+  remindOverdue: true,
+  lastSweepAt: null,
+};
+
+function effectiveReminderSettings(user?: UserRecord): ReminderSettings {
+  return {
+    ...DEFAULT_REMINDER_SETTINGS,
+    ...(user?.reminderSettings ?? {}),
+  };
+}
+
+function syncUserRemindersInState(state: DbShape, userId: string): { settings: ReminderSettings; reminders: ReminderRecord[] } {
+  const user = state.users.find((u) => u.id === userId);
+  const settings = effectiveReminderSettings(user);
+  const now = Date.now();
+  const cadenceMs = Math.max(1, settings.cadenceDays) * 86400_000;
+  const userBriefs = state.briefs.filter((b) => b.userId === userId);
+  const userEmails = state.emails.filter((e) => e.userId === userId);
+  const userApprovals = state.approvals.filter((a) => a.userId === userId);
+
+  const activeTargets = new Map<
+    string,
+    {
+      briefId: string | null;
+      projectTitle: string;
+      kind: ReminderRecord['kind'];
+      clientName: string;
+      clientEmail: string;
+      summary: string;
+      openCount: number;
+      originTime: number;
+    }
+  >();
+
+  if (settings.remindApprovals) {
+    for (const appRecord of userApprovals.filter((a) => a.status === 'pending')) {
+      const originTime = new Date(appRecord.updatedAt || appRecord.createdAt).getTime();
+      const elapsed = now - originTime;
+      const isOverdue = settings.remindOverdue && elapsed >= cadenceMs;
+      activeTargets.set(`app:${appRecord.id}`, {
+        briefId: appRecord.briefId,
+        projectTitle: appRecord.projectTitle,
+        kind: isOverdue ? 'overdue_feedback' : 'pending_approval',
+        clientName: appRecord.clientName,
+        clientEmail: appRecord.clientEmail,
+        summary: isOverdue
+          ? `Overdue sign-off for ${appRecord.kind.replace('_', ' ')} (${appRecord.version}) — pending ${Math.max(1, Math.floor(elapsed / 86400_000))}d.`
+          : `Pending client digital sign-off for ${appRecord.kind.replace('_', ' ')} (${appRecord.version}).`,
+        openCount: 1,
+        originTime,
+      });
+    }
+  }
+
+  for (const brief of userBriefs) {
+    const qList = Array.isArray(brief.questions) ? brief.questions : [];
+    const linkedEmail = userEmails
+      .filter((e) => e.briefId === brief.id && e.to)
+      .sort((a, b) => (b.sentAt ?? b.updatedAt).localeCompare(a.sentAt ?? a.updatedAt))[0];
+
+    if (settings.remindQuestions && qList.length > 0) {
+      const lastActivity = new Date(linkedEmail?.sentAt ?? brief.updatedAt).getTime();
+      const elapsed = now - lastActivity;
+      const isOverdue = Boolean(linkedEmail?.sentAt) && settings.remindOverdue && elapsed >= cadenceMs;
+      activeTargets.set(`q:${brief.id}`, {
+        briefId: brief.id,
+        projectTitle: brief.title,
+        kind: isOverdue ? 'overdue_feedback' : 'unanswered_questions',
+        clientName: linkedEmail?.clientName ?? '',
+        clientEmail: linkedEmail?.to ?? '',
+        summary: isOverdue
+          ? `Overdue client feedback on ${qList.length} unanswered question${qList.length === 1 ? '' : 's'} (sent ${Math.max(1, Math.floor(elapsed / 86400_000))}d ago).`
+          : `${qList.length} unanswered clarification question${qList.length === 1 ? '' : 's'} still open.`,
+        openCount: qList.length,
+        originTime: lastActivity,
+      });
+    }
+  }
+
+  // Reconcile existing reminders cleanly while keeping sent/dismissed history intact
+  const existingByTarget = new Map(
+    state.reminders.filter((r) => r.userId === userId).map((r) => [r.targetRefId, r]),
+  );
+
+  for (const [targetKey, info] of activeTargets.entries()) {
+    const dueIso = new Date(info.originTime + cadenceMs).toISOString();
+    const isOverdue = new Date(dueIso).getTime() <= now;
+    const prev = existingByTarget.get(targetKey);
+    const nowIso = new Date(now).toISOString();
+    if (prev) {
+      if (prev.status !== 'dismissed') {
+        prev.projectTitle = info.projectTitle;
+        prev.kind = info.kind;
+        prev.clientName = info.clientName || prev.clientName;
+        prev.clientEmail = info.clientEmail || prev.clientEmail;
+        prev.summary = info.summary;
+        prev.openCount = info.openCount;
+        if (prev.status !== 'sent' || isOverdue) {
+          prev.dueAt = dueIso;
+          prev.status = isOverdue && prev.status === 'pending' ? 'overdue' : prev.status;
+        }
+        prev.updatedAt = nowIso;
+      }
+    } else {
+      state.reminders.push({
+        id: newId('rem'),
+        userId,
+        briefId: info.briefId,
+        projectTitle: info.projectTitle,
+        kind: info.kind,
+        targetRefId: targetKey,
+        clientName: info.clientName,
+        clientEmail: info.clientEmail,
+        summary: info.summary,
+        openCount: info.openCount,
+        dueAt: dueIso,
+        status: isOverdue ? 'overdue' : 'pending',
+        autoSend: settings.autoRemindEnabled,
+        sentCount: 0,
+        lastSentAt: null,
+        lastError: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+  }
+
+  // Clear pending/overdue items whose underlying approval/questions are now resolved
+  state.reminders = state.reminders.filter((r) => {
+    if (r.userId !== userId) return true;
+    if (r.status === 'sent' || r.status === 'dismissed') return true;
+    return activeTargets.has(r.targetRefId);
+  });
+
+  const userReminders = state.reminders
+    .filter((r) => r.userId === userId)
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+
+  return { settings, reminders: userReminders };
+}
+
+async function sendReminderEmailForRecord(
+  origin: string,
+  user: UserRecord,
+  reminder: ReminderRecord,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isValidEmail(reminder.clientEmail)) {
+    return { ok: false, error: 'Add a valid client email address before sending a reminder.' };
+  }
+  const config = mailConfig(user.mailConfig);
+  if (!config.configured) {
+    return { ok: false, error: 'Configure email delivery in Settings first to send automated reminders.' };
+  }
+
+  let extraDetails = '';
+  if (reminder.targetRefId.startsWith('app:')) {
+    const appId = reminder.targetRefId.slice(4);
+    const approval = db().approvals.find((a) => a.id === appId && a.userId === user.id);
+    if (approval?.encryptedShareToken) {
+      try {
+        const rawTok = decryptSecret(approval.encryptedShareToken);
+        extraDetails = `\nReview and sign off here: ${origin}/approve/${rawTok}\n`;
+      } catch {
+        /* ignore */
+      }
+    }
+  } else if (reminder.briefId) {
+    const brief = db().briefs.find((b) => b.id === reminder.briefId && b.userId === user.id);
+    const qs = (Array.isArray(brief?.questions) ? brief.questions : []) as Array<{ question?: string }>;
+    if (qs.length > 0) {
+      extraDetails = `\nOpen questions:\n${qs.slice(0, 6).map((q, idx) => `${idx + 1}. ${q.question ?? ''}`).join('\n')}\n`;
+    }
+  }
+
+  const greetingName = reminder.clientName.trim() || 'there';
+  const subject =
+    reminder.kind === 'pending_approval'
+      ? `Friendly reminder: Sign-off pending for ${reminder.projectTitle}`
+      : reminder.kind === 'overdue_feedback'
+        ? `Following up: Feedback needed on ${reminder.projectTitle}`
+        : `Quick reminder: Open questions for ${reminder.projectTitle}`;
+
+  const text = `Hi ${greetingName},\n\nJust checking in regarding "${reminder.projectTitle}".\n\n${reminder.summary}${extraDetails}\nOnce confirmed, we can lock the milestone dates and move right ahead.\n\nBest regards,\n${user.name}`;
+
+  return sendMail(
+    {
+      to: reminder.clientEmail,
+      subject,
+      text,
+      replyTo: isValidEmail(user.email) ? user.email : undefined,
+    },
+    user.mailConfig,
+  );
+}
+
+app.get('/api/reminders', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const result = await mutate((state) => syncUserRemindersInState(state, userId));
+  res.json(result);
+});
+
+app.patch('/api/reminders/settings', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const cadenceRaw = Number(req.body?.cadenceDays);
+  const cadenceDays = Number.isFinite(cadenceRaw) ? Math.max(1, Math.min(30, Math.round(cadenceRaw))) : 3;
+
+  const result = await mutate((state) => {
+    const user = state.users.find((u) => u.id === userId);
+    if (!user) return null;
+    const prev = effectiveReminderSettings(user);
+    user.reminderSettings = {
+      ...prev,
+      autoRemindEnabled:
+        typeof req.body?.autoRemindEnabled === 'boolean' ? req.body.autoRemindEnabled : prev.autoRemindEnabled,
+      cadenceDays: 'cadenceDays' in (req.body ?? {}) ? cadenceDays : prev.cadenceDays,
+      remindApprovals:
+        typeof req.body?.remindApprovals === 'boolean' ? req.body.remindApprovals : prev.remindApprovals,
+      remindQuestions:
+        typeof req.body?.remindQuestions === 'boolean' ? req.body.remindQuestions : prev.remindQuestions,
+      remindOverdue:
+        typeof req.body?.remindOverdue === 'boolean' ? req.body.remindOverdue : prev.remindOverdue,
+    };
+    return syncUserRemindersInState(state, userId);
+  });
+
+  if (!result) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  res.json(result);
+});
+
+app.patch('/api/reminders/:id', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  if (!isValidRecordId(id)) {
+    res.status(400).json({ error: 'Invalid reminder ID.' });
+    return;
+  }
+
+  let updated: ReminderRecord | null = null;
+  await mutate((state) => {
+    const target = state.reminders.find((r) => r.id === id && r.userId === userId);
+    if (!target) return;
+    if (typeof req.body?.autoSend === 'boolean') target.autoSend = req.body.autoSend;
+    if (typeof req.body?.clientEmail === 'string') {
+      const email = cleanText(req.body.clientEmail, 320).trim();
+      if (!email || isValidEmail(email)) target.clientEmail = email;
+    }
+    if (typeof req.body?.clientName === 'string') target.clientName = cleanText(req.body.clientName, 120).trim();
+    if (req.body?.status === 'dismissed') target.status = 'dismissed';
+    if (typeof req.body?.snoozeDays === 'number' && req.body.snoozeDays > 0) {
+      target.dueAt = new Date(Date.now() + Math.min(30, req.body.snoozeDays) * 86400_000).toISOString();
+      if (target.status === 'overdue') target.status = 'pending';
+    }
+    target.updatedAt = new Date().toISOString();
+    updated = { ...target };
+  });
+
+  if (!updated) {
+    res.status(404).json({ error: 'Reminder not found.' });
+    return;
+  }
+  res.json({ reminder: updated });
+});
+
+app.post('/api/reminders/:id/send', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`rem-send:${req.user!.id}`, 20, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many reminders sent recently. Please wait a moment.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  const user = getUserRecord(userId);
+  const target = db().reminders.find((r) => r.id === id && r.userId === userId);
+  if (!user || !target) {
+    res.status(404).json({ error: 'Reminder not found.' });
+    return;
+  }
+
+  const candidateEmail = cleanText(req.body?.clientEmail ?? target.clientEmail, 320).trim();
+  const candidateName = cleanText(req.body?.clientName ?? target.clientName, 120).trim();
+  const prepared: ReminderRecord = { ...target, clientEmail: candidateEmail, clientName: candidateName };
+
+  const mailRes = await sendReminderEmailForRecord(safeResetOrigin(req), user, prepared);
+  const nowIso = new Date().toISOString();
+
+  await mutate((state) => {
+    const rec = state.reminders.find((r) => r.id === id && r.userId === userId);
+    if (!rec) return;
+    rec.clientEmail = candidateEmail;
+    rec.clientName = candidateName;
+    rec.updatedAt = nowIso;
+    if (mailRes.ok) {
+      rec.status = 'sent';
+      rec.sentCount += 1;
+      rec.lastSentAt = nowIso;
+      rec.lastError = null;
+    } else {
+      rec.lastError = mailRes.error ?? 'Could not deliver reminder.';
+    }
+  });
+
+  const saved = db().reminders.find((r) => r.id === id && r.userId === userId);
+  if (!mailRes.ok) {
+    res.status(400).json({ error: mailRes.error || 'Could not send reminder.', reminder: saved });
+    return;
+  }
+  res.json({ reminder: saved });
+});
+
+app.post('/api/reminders/sweep', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`rem-sweep:${req.user!.id}`, 6, 10 * 60_000)) {
+    res.status(429).json({ error: 'Please wait a few minutes before running another reminder sweep.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const user = getUserRecord(userId);
+  if (!user) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  if (!mailConfig(user.mailConfig).configured) {
+    res.status(400).json({ error: 'Configure email delivery in Settings first before sending automatic reminders.' });
+    return;
+  }
+
+  const synced = await mutate((state) => syncUserRemindersInState(state, userId));
+  const due = synced.reminders.filter(
+    (r) => r.autoSend && (r.status === 'overdue' || r.status === 'pending') && isValidEmail(r.clientEmail) && (!r.lastSentAt || Date.now() - new Date(r.lastSentAt).getTime() >= 86400_000),
+  );
+
+  let sentCount = 0;
+  let failedCount = 0;
+  const origin = safeResetOrigin(req);
+
+  for (const item of due.slice(0, 10)) {
+    const mailRes = await sendReminderEmailForRecord(origin, user, item);
+    const nowIso = new Date().toISOString();
+    await mutate((state) => {
+      const rec = state.reminders.find((r) => r.id === item.id && r.userId === userId);
+      if (!rec) return;
+      rec.updatedAt = nowIso;
+      if (mailRes.ok) {
+        rec.status = 'sent';
+        rec.sentCount += 1;
+        rec.lastSentAt = nowIso;
+        rec.lastError = null;
+      } else {
+        rec.lastError = mailRes.error ?? 'Failed to send.';
+      }
+    });
+    if (mailRes.ok) sentCount += 1;
+    else failedCount += 1;
+  }
+
+  const after = await mutate((state) => {
+    const targetUser = state.users.find((u) => u.id === userId);
+    if (targetUser) {
+      targetUser.reminderSettings = {
+        ...effectiveReminderSettings(targetUser),
+        lastSweepAt: new Date().toISOString(),
+      };
+    }
+    return syncUserRemindersInState(state, userId);
+  });
+
+  res.json({ ...after, sentCount, failedCount });
+});
+
+/* ------------------------------------------- timelines & google calendar */
+
+function normalizeIsoCalendarDate(candidate: unknown, fallback: string): string {
+  if (typeof candidate !== 'string') return fallback;
+  const trimmed = candidate.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return fallback;
+  const dt = new Date(`${trimmed}T00:00:00Z`);
+  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === trimmed ? trimmed : fallback;
+}
+
+function normalizeTimelinePhases(
+  rawPhases: unknown[],
+  fallbackPhases: ProjectTimelineRecord['phases'],
+): ProjectTimelineRecord['phases'] {
+  const safeDefaultDate = fallbackPhases[0]?.targetDate || new Date().toISOString().slice(0, 10);
+  return rawPhases
+    .filter((p): p is Record<string, unknown> => Boolean(p) && typeof p === 'object')
+    .slice(0, 16)
+    .map((phase, idx) => {
+      const fb = fallbackPhases[idx];
+      const targetDate = normalizeIsoCalendarDate(phase.targetDate, fb?.targetDate ?? safeDefaultDate);
+      const rawTasks = Array.isArray(phase.tasks) ? phase.tasks : [];
+      const tasks = rawTasks
+        .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === 'object')
+        .slice(0, 40)
+        .map((task, tIdx) => {
+          const est = Number(task.estimatedHours);
+          const rem = Number(task.reminderMinutes);
+          return {
+            id: cleanText(task.id, 60).trim() || `tsk-${idx + 1}-${tIdx + 1}`,
+            title: cleanText(task.title, 200).trim() || 'Project task',
+            owner: (task.owner === 'Client' ? 'Client' : 'Developer') as 'Developer' | 'Client',
+            dueDate: normalizeIsoCalendarDate(task.dueDate, targetDate),
+            completed: Boolean(task.completed),
+            estimatedHours: Number.isFinite(est) ? Math.max(0.5, Math.min(500, est)) : 4,
+            reminderMinutes: Number.isFinite(rem) ? Math.max(15, Math.min(43200, Math.round(rem))) : 1440,
+          };
+        });
+      return {
+        id: cleanText(phase.id, 60).trim() || `ph-${idx + 1}`,
+        number: cleanText(phase.number, 10).trim() || String(idx + 1).padStart(2, '0'),
+        title: cleanText(phase.title, 160).trim() || `Phase ${idx + 1}`,
+        milestoneTitle: cleanText(phase.milestoneTitle, 160).trim() || `Phase ${idx + 1} milestone`,
+        targetDate,
+        summary: cleanText(phase.summary, 400).trim(),
+        tasks,
+      };
+    });
+}
+
+function ensureCalendarFeedToken(state: DbShape, userId: string): string {
+  const user = state.users.find((u) => u.id === userId);
+  if (!user) return '';
+  if (user.encryptedCalendarFeedToken && user.calendarFeedTokenHash) {
+    try {
+      const decrypted = decryptSecret(user.encryptedCalendarFeedToken);
+      if (decrypted) return decrypted;
+    } catch {
+      /* regenerate cleanly if decrypt fails */
+    }
+  }
+  // Migrate legacy plaintext calendarFeedToken into hash + encrypted storage
+  const rawToken = user.calendarFeedToken?.trim() || randomToken();
+  user.calendarFeedTokenHash = hashToken(rawToken);
+  user.encryptedCalendarFeedToken = encryptSecret(rawToken);
+  delete user.calendarFeedToken;
+  return rawToken;
+}
+
+app.get('/api/calendar/status', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const feedToken = await mutate((state) => ensureCalendarFeedToken(state, userId));
+  const origin = safeResetOrigin(req);
+  const user = getUserRecord(userId);
+  res.json({
+    googleOAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
+    connectedEmail: user?.googleCalendar?.connectedEmail ?? null,
+    feedUrl: feedToken ? `${origin}/api/calendar/feed/${encodeURIComponent(feedToken)}.ics` : null,
+  });
+});
+
+app.get('/api/calendar/feed/:tokenFile', async (req, res) => {
+  if (!rateLimit(`cal-feed:${req.ip}`, 60, 10 * 60_000)) {
+    res.status(429).end();
+    return;
+  }
+  const rawParam = String(req.params.tokenFile ?? '').replace(/\.ics$/i, '');
+  if (!rawParam || rawParam.length > 200) {
+    res.status(404).end();
+    return;
+  }
+  const hashed = hashToken(rawParam);
+  const user = db().users.find(
+    (u) =>
+      (u.calendarFeedTokenHash && constantTimeHexMatch(u.calendarFeedTokenHash, hashed)) ||
+      (!u.calendarFeedTokenHash && u.calendarFeedToken === rawParam),
+  );
+  if (!user) {
+    res.status(404).end();
+    return;
+  }
+  const userTimelines = db().timelines.filter((t) => t.userId === user.id);
+  const combinedPhases = userTimelines.flatMap((tl) =>
+    tl.phases.map((p) => ({
+      ...p,
+      milestoneTitle: `${tl.projectTitle}: ${p.milestoneTitle}`,
+      id: `${tl.id}-${p.id}`,
+    })),
+  );
+  const ics = buildTimelineIcs({
+    id: user.id,
+    projectTitle: `${user.name}'s BriefReady Schedule`,
+    phases: combinedPhases,
+  });
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'inline; filename="briefready-schedule.ics"');
+  res.send(ics);
+});
+
+app.get('/api/timelines', requireAuth, (req: AuthedRequest, res) => {
+  const timelines = db()
+    .timelines.filter((t) => t.userId === req.user!.id)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  res.json({ timelines });
+});
+
+app.post('/api/timelines/generate', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`timeline-gen:${req.user!.id}`, 30, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many timeline requests. Please wait a moment.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const briefId = cleanText(req.body?.briefId, 100).trim();
+  const brief = briefId ? ownedBrief(userId, briefId) : undefined;
+  const projectTitle = cleanText(req.body?.projectTitle ?? brief?.title, 200).trim() || 'Untitled project';
+  const startDate = cleanText(req.body?.startDate, 20).trim();
+  const targetLaunchDate = cleanText(req.body?.targetLaunchDate, 20).trim();
+  const analysis = (brief?.analysis ?? {}) as { confirmed?: Array<Record<string, unknown>> };
+
+  const generated = generateTimelineFromBrief({
+    projectTitle,
+    originalRequest: brief?.originalRequest ?? '',
+    confirmed: Array.isArray(analysis.confirmed) ? (analysis.confirmed as never) : [],
+    briefSections: (brief?.briefSections as never) ?? [],
+    deliverables: (brief?.deliverables as never) ?? [],
+    startDate: /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : undefined,
+    targetLaunchDate: /^\d{4}-\d{2}-\d{2}$/.test(targetLaunchDate) ? targetLaunchDate : undefined,
+  });
+
+  const nowIso = new Date().toISOString();
+  const existing = brief ? db().timelines.find((t) => t.userId === userId && t.briefId === brief.id) : undefined;
+  const record: ProjectTimelineRecord = {
+    id: existing?.id ?? newId('tml'),
+    userId,
+    briefId: brief?.id ?? null,
+    projectTitle: generated.projectTitle,
+    startDate: generated.startDate,
+    targetLaunchDate: generated.targetLaunchDate,
+    phases: generated.phases,
+    googleSyncedAt: existing?.googleSyncedAt ?? null,
+    createdAt: existing?.createdAt ?? nowIso,
+    updatedAt: nowIso,
+  };
+
+  await mutate((state) => {
+    if (existing) {
+      state.timelines = state.timelines.map((t) => (t.id === record.id ? record : t));
+    } else {
+      state.timelines.push(record);
+    }
+  });
+
+  res.status(existing ? 200 : 201).json({ timeline: record });
+});
+
+app.patch('/api/timelines/:id', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  if (!isValidRecordId(id)) {
+    res.status(400).json({ error: 'Invalid timeline ID.' });
+    return;
+  }
+
+  let updated: ProjectTimelineRecord | null = null;
+  await mutate((state) => {
+    const target = state.timelines.find((t) => t.id === id && t.userId === userId);
+    if (!target) return;
+    if (typeof req.body?.projectTitle === 'string') {
+      target.projectTitle = cleanText(req.body.projectTitle, 200).trim() || target.projectTitle;
+    }
+    if (typeof req.body?.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.startDate)) {
+      target.startDate = req.body.startDate;
+    }
+    if (typeof req.body?.targetLaunchDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.targetLaunchDate)) {
+      target.targetLaunchDate = req.body.targetLaunchDate;
+    }
+    if (Array.isArray(req.body?.phases)) {
+      const sanitized = sanitizeJsonValue(req.body.phases);
+      if (Array.isArray(sanitized)) {
+        target.phases = normalizeTimelinePhases(sanitized, target.phases);
+      }
+    }
+    if (req.body?.markGoogleSynced) {
+      target.googleSyncedAt = new Date().toISOString();
+    }
+    target.updatedAt = new Date().toISOString();
+    updated = { ...target };
+  });
+
+  if (!updated) {
+    res.status(404).json({ error: 'Timeline not found.' });
+    return;
+  }
+  res.json({ timeline: updated });
+});
+
+app.delete('/api/timelines/:id', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  const existing = isValidRecordId(id) && db().timelines.find((t) => t.id === id && t.userId === userId);
+  if (!existing) {
+    res.status(404).json({ error: 'Timeline not found.' });
+    return;
+  }
+  await mutate((state) => {
+    state.timelines = state.timelines.filter((t) => t.id !== id);
+  });
+  res.json({ ok: true });
+});
+
+app.get('/api/timelines/:id/ics', requireAuth, (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  const target = isValidRecordId(id) ? db().timelines.find((t) => t.id === id && t.userId === userId) : undefined;
+  if (!target) {
+    res.status(404).json({ error: 'Timeline not found.' });
+    return;
+  }
+  const ics = buildTimelineIcs(target);
+  const slug =
+    target.projectTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'timeline';
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${slug}-schedule.ics"`);
+  res.send(ics);
+});
+
+/* ------------------------------------------- digital sign-offs & approvals */
+
+function publicApprovalOwnerView(record: ApprovalRecord, origin: string) {
+  let shareToken = '';
+  try {
+    shareToken = decryptSecret(record.encryptedShareToken);
+  } catch {
+    shareToken = '';
+  }
+  return {
+    id: record.id,
+    briefId: record.briefId,
+    projectTitle: record.projectTitle,
+    kind: record.kind,
+    version: record.version,
+    title: record.title,
+    summary: record.summary,
+    quotationAmount: record.quotationAmount,
+    items: record.items,
+    snapshotHash: record.snapshotHash,
+    shareUrl: shareToken ? `${origin}/approve/${shareToken}` : '',
+    status: record.status,
+    clientName: record.clientName,
+    clientEmail: record.clientEmail,
+    acknowledgementText: record.acknowledgementText,
+    signedByName: record.signedByName,
+    signedByEmail: record.signedByEmail,
+    signedAt: record.signedAt,
+    clientComment: record.clientComment,
+    events: record.events,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+}
+
+app.get('/api/approvals', requireAuth, (req: AuthedRequest, res) => {
+  const origin = safeResetOrigin(req);
+  const approvals = db()
+    .approvals.filter((a) => a.userId === req.user!.id)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .map((a) => publicApprovalOwnerView(a, origin));
+  res.json({ approvals });
+});
+
+app.post('/api/approvals', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`approvals:${req.user!.id}`, 30, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many sign-off requests created recently.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const user = getUserRecord(userId);
+  if (!user) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+
+  const briefId = cleanText(req.body?.briefId, 100).trim();
+  const brief = briefId ? ownedBrief(userId, briefId) : undefined;
+  const kind: ApprovalRecord['kind'] =
+    req.body?.kind === 'quotation' || req.body?.kind === 'scope_change' ? req.body.kind : 'brief';
+  const projectTitle = cleanText(req.body?.projectTitle ?? brief?.title, 200).trim() || 'Untitled project';
+  const title =
+    cleanText(req.body?.title, 200).trim() ||
+    (kind === 'quotation'
+      ? `${projectTitle} — Quotation`
+      : kind === 'scope_change'
+        ? `${projectTitle} — Scope Change`
+        : `${projectTitle} — Project Brief`);
+  const summary = cleanText(req.body?.summary, 4000).trim();
+  const quotationAmount = cleanText(req.body?.quotationAmount, 80).trim();
+  const clientName = cleanText(req.body?.clientName, 120).trim();
+  const clientEmail = cleanText(req.body?.clientEmail, 320).trim().toLowerCase();
+  if (clientEmail && !isValidEmail(clientEmail)) {
+    res.status(400).json({ error: 'Enter a valid client email address.' });
+    return;
+  }
+
+  const rawItems: unknown[] = Array.isArray(req.body?.items)
+    ? req.body.items
+    : (brief?.deliverables as Array<{ name?: string }> | undefined)?.map((d) => d.name ?? '') ?? [];
+  const items = rawItems
+    .map((i) => cleanText(i, 300).trim())
+    .filter(Boolean)
+    .slice(0, 40);
+
+  if (!summary && items.length === 0) {
+    res.status(400).json({ error: 'Add a summary or deliverables list before creating a sign-off record.' });
+    return;
+  }
+
+  const existingCount = db().approvals.filter(
+    (a) => a.userId === userId && a.briefId === (brief?.id ?? null) && a.kind === kind,
+  ).length;
+  const version = cleanText(req.body?.version, 20).trim() || `v${existingCount + 1}.0`;
+  const acknowledgementText =
+    cleanText(req.body?.acknowledgementText, 500).trim() ||
+    `I confirm I have reviewed ${title} (${version}) and approve the listed scope, deliverables, and terms.`;
+
+  const snapshotPayload = JSON.stringify({ projectTitle, kind, version, title, summary, quotationAmount, items });
+  const snapshotHash = createHash('sha256').update(snapshotPayload).digest('hex');
+
+  const rawShareToken = randomToken();
+  const shareTokenHash = hashToken(rawShareToken);
+  const encryptedShareToken = encryptSecret(rawShareToken);
+  const nowIso = new Date().toISOString();
+  const origin = safeResetOrigin(req);
+  const shareUrl = `${origin}/approve/${rawShareToken}`;
+
+  const events: ApprovalEventRecord[] = [
+    {
+      id: newId('evt'),
+      type: 'created',
+      actor: user.name,
+      timestamp: nowIso,
+      version,
+      note: `Created ${kind.replace('_', ' ')} sign-off snapshot (${snapshotHash.slice(0, 12)}).`,
+    },
+  ];
+
+  const sendInvite = Boolean(req.body?.sendInvite) && Boolean(clientEmail);
+  let inviteError: string | null = null;
+  if (sendInvite) {
+    if (mailConfig(user.mailConfig).configured) {
+      const mailRes = await sendMail(
+        {
+          to: clientEmail,
+          subject: `Action needed: Review & approve ${title} (${version})`,
+          text: `Hi ${clientName || 'there'},\n\nPlease review and record your digital acknowledgement for "${title}" (${version}).\n${quotationAmount ? `\nQuotation amount: ${quotationAmount}\n` : ''}\nReview & approve here: ${shareUrl}\n\nThank you,\n${user.name}`,
+          replyTo: isValidEmail(user.email) ? user.email : undefined,
+        },
+        user.mailConfig,
+      );
+      if (mailRes.ok) {
+        events.push({
+          id: newId('evt'),
+          type: 'shared',
+          actor: user.name,
+          timestamp: new Date().toISOString(),
+          version,
+          note: `Sign-off invitation emailed to ${clientEmail}.`,
+        });
+      } else {
+        inviteError = mailRes.error ?? 'Could not email sign-off invite.';
+      }
+    } else {
+      inviteError = 'Email delivery is not configured — share the generated link manually.';
+    }
+  }
+
+  const record: ApprovalRecord = {
+    id: newId('apr'),
+    userId,
+    briefId: brief?.id ?? null,
+    projectTitle,
+    kind,
+    version,
+    title,
+    summary,
+    quotationAmount,
+    items,
+    snapshotHash,
+    shareTokenHash,
+    encryptedShareToken,
+    status: 'pending',
+    clientName,
+    clientEmail,
+    acknowledgementText,
+    signedByName: null,
+    signedByEmail: null,
+    signedAt: null,
+    clientComment: null,
+    events,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await mutate((state) => {
+    state.approvals.push(record);
+  });
+
+  res.status(201).json({
+    approval: publicApprovalOwnerView(record, origin),
+    inviteError,
+  });
+});
+
+app.delete('/api/approvals/:id', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  const existing = isValidRecordId(id) && db().approvals.find((a) => a.id === id && a.userId === userId);
+  if (!existing) {
+    res.status(404).json({ error: 'Approval record not found.' });
+    return;
+  }
+  await mutate((state) => {
+    state.approvals = state.approvals.filter((a) => a.id !== id);
+    state.reminders = state.reminders.filter((r) => r.targetRefId !== `app:${id}`);
+  });
+  res.json({ ok: true });
+});
+
+app.get('/api/approvals/public/:token', async (req, res) => {
+  if (!rateLimit(`apr-view:${req.ip}`, 120, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
+    return;
+  }
+  const token = cleanText(req.params.token, 200).trim();
+  if (!token) {
+    res.status(404).json({ error: 'Sign-off link not found.' });
+    return;
+  }
+  const hashed = hashToken(token);
+  const record = db().approvals.find((a) => a.shareTokenHash === hashed);
+  if (!record) {
+    res.status(404).json({ error: 'This sign-off link is invalid or has been removed.' });
+    return;
+  }
+  const owner = getUserRecord(record.userId);
+  res.json({
+    approval: {
+      projectTitle: record.projectTitle,
+      kind: record.kind,
+      version: record.version,
+      title: record.title,
+      summary: record.summary,
+      quotationAmount: record.quotationAmount,
+      items: record.items,
+      snapshotHash: record.snapshotHash,
+      status: record.status,
+      clientName: record.clientName,
+      acknowledgementText: record.acknowledgementText,
+      signedByName: record.signedByName,
+      signedAt: record.signedAt,
+      clientComment: record.clientComment,
+      events: record.events,
+      developerName: owner?.name ?? 'BriefReady Studio',
+      createdAt: record.createdAt,
+    },
+  });
+});
+
+app.post('/api/approvals/public/:token/respond', async (req, res) => {
+  if (!rateLimit(`apr-sign:${req.ip}`, 20, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many submissions. Please wait a moment.' });
+    return;
+  }
+  const token = cleanText(req.params.token, 200).trim();
+  const hashed = hashToken(token);
+  const existing = db().approvals.find((a) => a.shareTokenHash === hashed);
+  if (!existing) {
+    res.status(404).json({ error: 'Sign-off link not found.' });
+    return;
+  }
+  if (existing.status === 'approved') {
+    res.status(409).json({ error: 'This version has already been digitally approved.' });
+    return;
+  }
+
+  const decision = req.body?.decision === 'changes_requested' ? 'changes_requested' : 'approved';
+  const signedByName = cleanText(req.body?.signedByName, 120).trim();
+  const signedByEmail = cleanText(req.body?.signedByEmail, 320).trim().toLowerCase();
+  const comment = cleanText(req.body?.comment, 1000).trim();
+
+  if (signedByName.length < 2) {
+    res.status(400).json({ error: 'Enter your full name to record your digital acknowledgement.' });
+    return;
+  }
+  if (signedByEmail && !isValidEmail(signedByEmail)) {
+    res.status(400).json({ error: 'Enter a valid email address.' });
+    return;
+  }
+  if (decision === 'changes_requested' && !comment) {
+    res.status(400).json({ error: 'Add a brief note describing the requested changes.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  let updated: ApprovalRecord | null = null;
+  await mutate((state) => {
+    const target = state.approvals.find((a) => a.id === existing.id);
+    if (!target) return;
+    target.status = decision;
+    target.signedByName = signedByName;
+    target.signedByEmail = signedByEmail || target.clientEmail || null;
+    target.signedAt = nowIso;
+    target.clientComment = comment || null;
+    target.updatedAt = nowIso;
+    target.events.push({
+      id: newId('evt'),
+      type: decision,
+      actor: signedByName,
+      timestamp: nowIso,
+      version: target.version,
+      note:
+        decision === 'approved'
+          ? `Digitally approved by ${signedByName}${comment ? ` — "${comment}"` : ''}.`
+          : `Changes requested by ${signedByName}: "${comment}".`,
+    });
+    updated = { ...target };
+  });
+
+  if (!updated) {
+    res.status(404).json({ error: 'Sign-off record not found.' });
+    return;
+  }
+  const finalRecord = updated as ApprovalRecord;
+  res.json({
+    approval: {
+      status: finalRecord.status,
+      signedByName: finalRecord.signedByName,
+      signedAt: finalRecord.signedAt,
+      clientComment: finalRecord.clientComment,
+      events: finalRecord.events,
+    },
+  });
+});
+
+/* ------------------------------------------- simulated courtroom dispute */
+
+app.get('/api/courtroom/cases', requireAuth, (req: AuthedRequest, res) => {
+  const cases = db()
+    .courtroomCases.filter((c) => c.userId === req.user!.id)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  res.json({ cases });
+});
+
+app.post('/api/courtroom/cases', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`courtroom:${req.user!.id}`, 20, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many courtroom simulations run recently. Please wait a moment.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const briefId = cleanText(req.body?.briefId, 100).trim();
+  const brief = ownedBrief(userId, briefId);
+  if (!brief) {
+    res.status(404).json({ error: 'Select an existing saved project to start a courtroom simulation.' });
+    return;
+  }
+
+  const disputedFeature = cleanText(req.body?.disputedFeature, 240).trim();
+  if (disputedFeature.length < 2) {
+    res.status(400).json({ error: 'Identify the disputed feature or deliverable.' });
+    return;
+  }
+
+  const user = getUserRecord(userId);
+  const relatedEmails = db().emails.filter((e) => e.userId === userId && e.briefId === brief.id);
+  const relatedApprovals = db().approvals.filter((a) => a.userId === userId && a.briefId === brief.id);
+  const clientName =
+    cleanText(req.body?.clientName, 120).trim() ||
+    relatedApprovals[0]?.clientName ||
+    relatedEmails.find((e) => e.clientName)?.clientName ||
+    'Client';
+  const developerName = cleanText(req.body?.developerName, 120).trim() || user?.name || 'Developer';
+  const caseTitle =
+    cleanText(req.body?.caseTitle, 200).trim() || `${brief.title} — "${disputedFeature}" Scope Review`;
+  const claimSummary = cleanText(req.body?.claimSummary, 1000).trim();
+
+  const rawDocs: Array<{ title?: unknown; content?: unknown }> = Array.isArray(req.body?.supportingDocs)
+    ? req.body.supportingDocs
+    : [];
+  const nowIso = new Date().toISOString();
+  const supportingDocs = rawDocs
+    .map((doc) => ({
+      id: newId('doc'),
+      title: cleanText(doc?.title, 140).trim() || 'Supporting note',
+      content: cleanText(doc?.content, 4000).trim(),
+      addedAt: nowIso,
+    }))
+    .filter((doc) => doc.content.length > 0)
+    .slice(0, 8);
+
+  const sim = await runCourtroomSimulation({
+    brief,
+    emails: relatedEmails,
+    approvals: relatedApprovals,
+    caseMeta: {
+      caseTitle,
+      projectTitle: brief.title,
+      clientName,
+      developerName,
+      disputedFeature,
+      claimSummary,
+    },
+    supportingDocs,
+  });
+
+  const record: CourtroomCaseRecord = {
+    id: newId('crt'),
+    userId,
+    briefId: brief.id,
+    projectTitle: brief.title,
+    caseTitle,
+    clientName,
+    developerName,
+    disputedFeature,
+    claimSummary,
+    supportingDocs,
+    aiMode: sim.aiMode,
+    aiNotice: sim.aiNotice,
+    status: 'in_session',
+    currentStage: 1,
+    evidence: sim.evidence,
+    turns: sim.turns,
+    benchAnswers: [],
+    verdict: sim.verdict,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await mutate((state) => {
+    state.courtroomCases.push(record);
+  });
+
+  res.status(201).json({ caseRecord: record });
+});
+
+app.post('/api/courtroom/cases/:id/advance', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  if (!isValidRecordId(id)) {
+    res.status(400).json({ error: 'Invalid case ID.' });
+    return;
+  }
+
+  let updated: CourtroomCaseRecord | null = null;
+  await mutate((state) => {
+    const target = state.courtroomCases.find((c) => c.id === id && c.userId === userId);
+    if (!target) return;
+    const requested = Number(req.body?.stage);
+    const nextStage = Number.isFinite(requested) && requested >= 1 && requested <= 7
+      ? (Math.round(requested) as CourtroomCaseRecord['currentStage'])
+      : (Math.min(7, target.currentStage + 1) as CourtroomCaseRecord['currentStage']);
+    target.currentStage = nextStage;
+    if (nextStage === 7) target.status = 'verdict_delivered';
+    target.updatedAt = new Date().toISOString();
+    updated = { ...target };
+  });
+
+  if (!updated) {
+    res.status(404).json({ error: 'Courtroom case not found.' });
+    return;
+  }
+  res.json({ caseRecord: updated });
+});
+
+app.post('/api/courtroom/cases/:id/respond', requireAuth, async (req: AuthedRequest, res) => {
+  if (!rateLimit(`courtroom-respond:${req.user!.id}`, 30, 10 * 60_000)) {
+    res.status(429).json({ error: 'Too many courtroom submissions. Please wait a moment.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  const existing = isValidRecordId(id) ? db().courtroomCases.find((c) => c.id === id && c.userId === userId) : undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Courtroom case not found.' });
+    return;
+  }
+  const brief = existing.briefId ? ownedBrief(userId, existing.briefId) : undefined;
+  if (!brief) {
+    res.status(404).json({ error: 'Original project brief was removed.' });
+    return;
+  }
+
+  const question = cleanText(req.body?.question, 300).trim() || 'Bench inquiry';
+  const answer = cleanText(req.body?.answer, 2000).trim();
+  const docTitle = cleanText(req.body?.docTitle, 140).trim();
+  const docContent = cleanText(req.body?.docContent, 4000).trim();
+
+  if (!answer && !docContent) {
+    res.status(400).json({ error: 'Enter a response or supporting evidence to admit to the record.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextDocs = docContent
+    ? [...existing.supportingDocs, { id: newId('doc'), title: docTitle || 'Submitted Exhibit', content: docContent, addedAt: nowIso }].slice(-12)
+    : existing.supportingDocs;
+  const nextAnswers = answer
+    ? [...existing.benchAnswers, { question, answer, answeredAt: nowIso }].slice(-20)
+    : existing.benchAnswers;
+
+  const relatedEmails = db().emails.filter((e) => e.userId === userId && e.briefId === brief.id);
+  const relatedApprovals = db().approvals.filter((a) => a.userId === userId && a.briefId === brief.id);
+  const sim = await runCourtroomSimulation({
+    brief,
+    emails: relatedEmails,
+    approvals: relatedApprovals,
+    caseMeta: {
+      caseTitle: existing.caseTitle,
+      projectTitle: existing.projectTitle,
+      clientName: existing.clientName,
+      developerName: existing.developerName,
+      disputedFeature: existing.disputedFeature,
+      claimSummary: existing.claimSummary,
+    },
+    supportingDocs: nextDocs,
+    benchAnswers: nextAnswers,
+  });
+
+  let updated: CourtroomCaseRecord | null = null;
+  await mutate((state) => {
+    const target = state.courtroomCases.find((c) => c.id === existing.id && c.userId === userId);
+    if (!target) return;
+    target.supportingDocs = nextDocs;
+    target.benchAnswers = nextAnswers;
+    target.aiMode = sim.aiMode;
+    target.aiNotice = sim.aiNotice;
+    target.evidence = sim.evidence;
+    target.turns = sim.turns;
+    target.verdict = sim.verdict;
+    target.currentStage = 7;
+    target.status = 'verdict_delivered';
+    target.updatedAt = nowIso;
+    updated = { ...target };
+  });
+
+  res.json({ caseRecord: updated });
+});
+
+app.delete('/api/courtroom/cases/:id', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const id = String(req.params.id ?? '');
+  const existing = isValidRecordId(id) && db().courtroomCases.find((c) => c.id === id && c.userId === userId);
+  if (!existing) {
+    res.status(404).json({ error: 'Courtroom case not found.' });
+    return;
+  }
+  await mutate((state) => {
+    state.courtroomCases = state.courtroomCases.filter((c) => c.id !== id);
+  });
+  res.json({ ok: true });
 });
 
 /* ------------------------------------------------------------------ misc */

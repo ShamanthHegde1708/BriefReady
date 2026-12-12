@@ -120,28 +120,50 @@ describe('BriefReady experience', () => {
     });
     expect(await screen.findByText("Let's understand your project.")).toBeTruthy();
 
-    // Verify sidebar navigation items in exact requested order
-    const navLinks = Array.from(document.querySelectorAll('aside nav a')).map((el) => el.textContent?.trim());
+    // Verify uncluttered top navigation bar items and "More tools" dropdown
+    const navLinks = Array.from(document.querySelectorAll('header nav[aria-label="Primary navigation"] a')).map(
+      (el) => el.textContent?.trim(),
+    );
     expect(navLinks).toEqual([
-      'Create New Brief',
       'Dashboard',
-      'My Projects',
-      'Scope Changes',
-      'Version History',
-      'Proposals',
-      'Profile',
-      'Settings & Themes',
+      'Projects',
+      'Timeline',
+      'Sign-Offs',
+      'Dispute Simulator',
     ]);
 
-    // Collapsing the sidebar must collapse the theme toggle into an icon button
-    const collapseBtn = screen.getByRole('button', { name: /Collapse sidebar/i });
-    fireEvent.click(collapseBtn);
-    const expandBtn = screen.getByRole('button', { name: /Expand sidebar/i });
-    expect(expandBtn).toBeTruthy();
-    const themeToggle = screen.getAllByRole('button', { name: /Activate to switch theme/i })[0];
-    expect(themeToggle.className).toContain('icon-btn');
-    fireEvent.click(expandBtn);
-    expect(screen.getByRole('button', { name: /Collapse sidebar/i })).toBeTruthy();
+    const moreBtn = screen.getByRole('button', { name: /More tools/i });
+    fireEvent.click(moreBtn);
+    const menuItems = Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]')).map(
+      (el) => el.textContent?.trim(),
+    );
+    expect(menuItems.some((txt) => txt?.includes('Scope Changes'))).toBe(true);
+    expect(menuItems.some((txt) => txt?.includes('Proposals'))).toBe(true);
+    expect(menuItems.some((txt) => txt?.includes('Version History'))).toBe(true);
+    expect(menuItems.some((txt) => txt?.includes('Client Connect'))).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: /More workspace tools/i })).toBeNull();
+
+    // Full-size dark mode toggle without text, single Personalities & Cursor button, and Top/Side switcher
+    const themeToggleBtn = screen.getAllByRole('button', { name: /Activate to switch theme/i })[0];
+    expect(themeToggleBtn).toBeTruthy();
+    expect(themeToggleBtn.textContent?.trim() ?? '').toBe('');
+
+    const studioBtns = screen.getAllByRole('button', { name: /Open personalities and cursor/i });
+    expect(studioBtns).toHaveLength(1);
+    fireEvent.click(studioBtns[0]);
+    expect(screen.getByLabelText('Personalities and cursor studio')).toBeTruthy();
+    expect(screen.getByText('Workspace Personalities')).toBeTruthy();
+    expect(screen.getByText('Cursor style')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Close personalities and cursor studio/i }));
+    expect(screen.queryByLabelText('Personalities and cursor studio')).toBeNull();
+
+    const toSideBtn = screen.getByRole('button', { name: /Switch navigation to side bar/i });
+    fireEvent.click(toSideBtn);
+    expect(document.querySelector('aside[aria-label="Sidebar navigation"]')).toBeTruthy();
+    const toTopBtn = screen.getByRole('button', { name: /Switch navigation to top bar/i });
+    fireEvent.click(toTopBtn);
+    expect(document.querySelector('aside[aria-label="Sidebar navigation"]')).toBeNull();
   }, 20000);
 
   it('switches landing sections cleanly one at a time on a single scroll or arrow key press', () => {
@@ -172,6 +194,22 @@ describe('BriefReady experience', () => {
       });
       expect(bg?.getAttribute('data-slide')).toBe('1');
       expect(sections.map((el) => el.getAttribute('data-state'))).toEqual(['above', 'active', 'below', 'below']);
+
+      // Clickable right-side section dots and inline path step buttons navigate cleanly
+      fireEvent.click(screen.getByRole('button', { name: /Jump to Features/i }));
+      expect(bg?.getAttribute('data-slide')).toBe('2');
+
+      fireEvent.click(screen.getByRole('button', { name: /Jump to Before & After/i }));
+      expect(bg?.getAttribute('data-slide')).toBe('1');
+      expect(screen.queryByRole('button', { name: /Full page/i })).toBeNull();
+
+      // Inspect interactive Bento clip-path stage visual preview
+      fireEvent.click(screen.getByRole('button', { name: /Inspect stage visual/i }));
+      expect(screen.getByText('Workflow visual spotlight')).toBeTruthy();
+      expect(screen.getByText('01 / 07')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Next stage/i }));
+      expect(screen.getByText('02 / 07')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     } finally {
       vi.useRealTimers();
     }

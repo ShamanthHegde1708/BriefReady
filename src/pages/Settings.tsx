@@ -1,13 +1,15 @@
-import { ArrowRight, Mail, Palette, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, Eye, Mail, Palette, ShieldCheck, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AppearanceControls, AppearancePreview } from '../components/AppearanceStudio';
 import { EmailDeliverySetup } from '../components/EmailDeliverySetup';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PageHeading, ProfileAvatar } from '../components/ui';
+import { useAppearance } from '../lib/appearance';
 import { useAuth } from '../lib/auth';
 
 export function Settings() {
   const { user } = useAuth();
+  const { appearance, setAppearance } = useAppearance();
 
   return (
     <div className="space-y-7">
@@ -27,15 +29,36 @@ export function Settings() {
             Light, dark, and system modes. Interface, heading, and document fonts. Size, density, and a pastel accent
             palette — all applied instantly.
           </p>
-          <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,0.82fr)_minmax(0,1.38fr)]">
-            <div>
+          <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,0.82fr)_minmax(0,1.38fr)]">
+            <div className="xl:sticky xl:top-24">
               <AppearancePreview />
               <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-surface2 px-3 py-2">
                 <span className="text-[11px] text-muted">Quick theme</span>
                 <ThemeToggle compact />
               </div>
+              <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface2 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink">
+                    <Eye className="h-3.5 w-3.5 text-accent" /> Focus / Simple mode
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-muted">
+                    Minimal look &amp; fewer transitions
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={appearance.focusMode}
+                  onClick={() => setAppearance({ focusMode: !appearance.focusMode })}
+                  className={`btn btn-sm shrink-0 !px-2.5 !py-1 !text-[11px] ${
+                    appearance.focusMode ? 'btn-primary' : 'btn-secondary'
+                  }`}
+                >
+                  {appearance.focusMode ? 'On' : 'Off'}
+                </button>
+              </div>
             </div>
-            <AppearanceControls />
+            <AppearanceControls showFocusToggle={false} />
           </div>
         </section>
 

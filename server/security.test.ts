@@ -236,4 +236,98 @@ describe('Security & source-protection controls', () => {
       portfolioName: 'Jordan Studio',
     });
   });
+
+  it('encrypts/hashes calendar feed tokens at rest and sanitizes malformed timeline dates', async () => {
+    const calRes = await fetch(`${baseUrl}/api/calendar/status`, {
+      headers: { Cookie: cookie },
+    });
+    expect(calRes.status).toBe(200);
+    const { feedUrl } = await calRes.json();
+    expect(feedUrl).toContain('/api/calendar/feed/');
+    const rawFeedToken = new URL(feedUrl).pathname.split('/').pop()!.replace(/\.ics$/, '');
+
+    const dbRaw = readFileSync(resolve(tempDir, 'briefready.json'), 'utf8');
+    expect(dbRaw).not.toContain(rawFeedToken);
+    expect(dbRaw).toContain('calendarFeedTokenHash');
+    expect(dbRaw).toContain('encryptedCalendarFeedToken');
+
+    const tlGen = await fetch(`${baseUrl}/api/timelines/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ projectTitle: 'Resilience Test Project' }),
+    });
+    expect(tlGen.status).toBe(201);
+    const { timeline } = await tlGen.json();
+
+    const malformedPatch = await fetch(`${baseUrl}/api/timelines/${timeline.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        phases: [
+          {
+            id: 'ph-1',
+            number: '01',
+            title: 'Corrupted Date Test',
+            milestoneTitle: 'Safe Milestone',
+            targetDate: 'not-a-valid-date\r\nINJECTED:LINE',
+            summary: 'Check ICS safety',
+            tasks: [{ id: 't1', title: 'Bad Task', owner: 'Developer', dueDate: '2026-99-99', reminderMinutes: -50 }],
+          },
+        ],
+      }),
+    });
+    expect(malformedPatch.status).toBe(200);
+
+    const icsRes = await fetch(`${baseUrl}/api/timelines/${timeline.id}/ics`, {
+      headers: { Cookie: cookie },
+    });
+    expect(icsRes.status).toBe(200);
+    const icsBody = await icsRes.text();
+    expect(icsBody).toContain('BEGIN:VCALENDAR');
+    expect(icsBody).not.toContain('not-a-valid-date');
+    expect(icsBody).not.toContain('INJECTED:LINE');
+    expect(icsBody).not.toContain('20269999');
+  });
+
+  it('supports change-password validation, keeps current session active, and verifies new password sign-in', async () => {
+    const wrongCurrent = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        currentPassword: 'WrongPassword1!',
+        newPassword: 'BrandNewPassword99!',
+      }),
+    });
+    expect(wrongCurrent.status).toBe(401);
+
+    const changed = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        currentPassword: 'StrongPassword99!',
+        newPassword: 'BrandNewPassword99!',
+      }),
+    });
+    expect(changed.status).toBe(200);
+
+    // Current session stays valid
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookie } });
+    expect(meRes.status).toBe(200);
+
+    // Old password rejected, new password succeeds (including localhost <-> 127.0.0.1 loopback origin)
+    const oldLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'sec@studio.test', password: 'StrongPassword99!' }),
+    });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5174' },
+      body: JSON.stringify({ email: 'sec@studio.test', password: 'BrandNewPassword99!', remember: true }),
+    });
+    expect(newLogin.status).toBe(200);
+    cookie = newLogin.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+  });
 });

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { GitCompare } from 'lucide-react';
+import { FileSignature, GitCompare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ChangeRequestPanel } from '../components/workspace/ChangeRequestPanel';
-import { EmptyState, PageHeading } from '../components/ui';
+import { DropdownSelect, EmptyState, PageHeading } from '../components/ui';
 import { mergeChangeRequestIntoBrief } from '../engine/changeRequestAnalyzer';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -91,21 +91,33 @@ export function ScopeChanges() {
         description="Compare incoming scope additions, removals, or timeline shifts against an existing project brief."
         action={
           briefs.length > 0 && (
-            <label className="flex items-center gap-2 text-xs text-muted">
-              <span>Project</span>
-              <select
-                value={selectedId}
-                onChange={(e) => setSelectedId(e.target.value)}
-                aria-label="Select project for scope change analysis"
-                className="input !w-auto !py-1.5 text-xs"
-              >
-                {briefs.map((brief) => (
-                  <option key={brief.id} value={brief.id}>
-                    {brief.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              {user && activeBrief && (
+                <Link
+                  to={`/approvals?brief=${activeBrief.id}&kind=scope_change`}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <FileSignature className="h-3.5 w-3.5" /> Request Scope Sign-Off
+                </Link>
+              )}
+              <div className="flex items-center gap-2 text-xs text-muted">
+                <span>Project</span>
+                <DropdownSelect
+                  value={selectedId}
+                  onChange={setSelectedId}
+                  ariaLabel="Select project for scope change analysis"
+                  size="sm"
+                  autoWidth
+                  align="right"
+                  menuMinWidth={240}
+                  options={briefs.map((brief) => ({
+                    value: brief.id,
+                    label: brief.title,
+                    badge: `${brief.deliverables.length} items`,
+                  }))}
+                />
+              </div>
+            </div>
           )
         }
       />

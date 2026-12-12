@@ -1,14 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { CommandPalette } from './components/CommandPalette';
 import { CustomCursor } from './components/CustomCursor';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppearanceProvider } from './lib/appearance';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './lib/toast';
+import { consumeRadialFallback, getRouteDirection } from './lib/motion';
+import { Approvals } from './pages/Approvals';
 import { Briefs } from './pages/Briefs';
 import { ClientConnect } from './pages/ClientConnect';
+import { ClientSignOff } from './pages/ClientSignOff';
+import { Courtroom } from './pages/Courtroom';
 import { Dashboard } from './pages/Dashboard';
 import { Drafts } from './pages/Drafts';
 import { ErrorPage } from './pages/ErrorPage';
@@ -20,6 +25,7 @@ import { Proposals } from './pages/Proposals';
 import { Register } from './pages/Register';
 import { ScopeChanges } from './pages/ScopeChanges';
 import { Settings } from './pages/Settings';
+import { Timeline } from './pages/Timeline';
 import { VersionHistory } from './pages/VersionHistory';
 import { Workspace } from './pages/Workspace';
 
@@ -53,45 +59,41 @@ const SHELL_PATHS = new Set([
   '/proposals',
   '/drafts',
   '/client-connect',
+  '/timeline',
+  '/approvals',
+  '/courtroom',
   '/profile',
   '/settings',
 ]);
 
 function AnimatedRoutes() {
   const location = useLocation();
-  const [displayLocation, setDisplayLocation] = useState(location);
-  const [stage, setStage] = useState<'in' | 'out'>('in');
+  const prevPathRef = useRef(location.pathname);
+  const radialFallback = consumeRadialFallback();
+  const direction = getRouteDirection(prevPathRef.current, location.pathname);
 
   useEffect(() => {
-    if (location.pathname === displayLocation.pathname) {
-      setDisplayLocation(location);
-      return;
-    }
-
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    if (reducedMotion) {
-      setDisplayLocation(location);
-      setStage('in');
-      return;
-    }
-
-    setStage('out');
-    const timer = window.setTimeout(() => {
-      setDisplayLocation(location);
-      setStage('in');
+    if (prevPathRef.current !== location.pathname) {
+      prevPathRef.current = location.pathname;
       try {
         window.scrollTo({ top: 0, behavior: 'auto' });
       } catch {
         /* jsdom */
       }
-    }, 160);
-    return () => window.clearTimeout(timer);
-  }, [location, displayLocation.pathname]);
+    }
+  }, [location.pathname]);
 
-  const inShell = SHELL_PATHS.has(displayLocation.pathname);
+  const inShell = SHELL_PATHS.has(location.pathname);
+  const transitionClass = radialFallback
+    ? 'page-radial-reveal'
+    : direction === 'forward'
+      ? 'page-dir-forward'
+      : direction === 'back'
+        ? 'page-dir-back'
+        : 'page-fade-in';
   const routes = (
-    <div className={stage === 'out' ? 'page-fade-out' : 'page-fade-in'}>
-      <Routes location={displayLocation}>
+    <div key={location.pathname} className={transitionClass}>
+      <Routes location={location}>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -105,6 +107,10 @@ function AnimatedRoutes() {
         <Route path="/proposals" element={<Proposals />} />
         <Route path="/drafts" element={<ProtectedRoute><Drafts /></ProtectedRoute>} />
         <Route path="/client-connect" element={<ProtectedRoute><ClientConnect /></ProtectedRoute>} />
+        <Route path="/timeline" element={<Timeline />} />
+        <Route path="/approvals" element={<Approvals />} />
+        <Route path="/approve/:token" element={<ClientSignOff />} />
+        <Route path="/courtroom" element={<Courtroom />} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
         <Route path="/error" element={<ErrorPage kind="error" />} />
@@ -127,6 +133,7 @@ export function App() {
         <AuthProvider>
           <ToastProvider>
             <CustomCursor />
+            <CommandPalette />
             <ErrorBoundary>
               <ScrollManager />
               <AnimatedRoutes />

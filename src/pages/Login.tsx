@@ -137,7 +137,7 @@ export function Login() {
                 onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
                 aria-describedby={describedBy}
                 placeholder="000000"
-                className="input text-center font-mono text-lg tracking-[0.35em]"
+                className={`input text-center font-mono text-lg tracking-[0.35em] ${error ? 'input-error' : ''}`}
               />
             )}
           </Field>
@@ -194,7 +194,7 @@ export function Login() {
                   onChange={(event) => setEmail(event.target.value)}
                   aria-describedby={describedBy}
                   placeholder="you@studio.com"
-                  className="input !pl-9"
+                  className={`input !pl-9 ${error && !email.trim() ? 'input-error' : ''}`}
                 />
               </div>
             )}
@@ -212,7 +212,7 @@ export function Login() {
                   onChange={(event) => setPassword(event.target.value)}
                   aria-describedby={describedBy}
                   placeholder="Your password"
-                  className="input !pl-9 !pr-11"
+                  className={`input !pl-9 !pr-11 ${error ? 'input-error' : ''}`}
                 />
                 <button
                   type="button"

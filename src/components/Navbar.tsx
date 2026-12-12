@@ -4,6 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { Wordmark } from './Brand';
 import { CursorCustomizerButton } from './CursorCustomizer';
+import { MorphIcon } from './MotionPrimitives';
+import { FocusModeToggle } from './FocusModeToggle';
 import { ThemeToggle } from './ThemeToggle';
 
 const LINKS = [
@@ -31,7 +33,7 @@ export function Navbar() {
     <header
       className={`fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${
         scrolled
-          ? 'border-b border-line/60 bg-canvas/55 backdrop-blur-2xl shadow-[0_8px_30px_-18px_var(--accent-line)]'
+          ? 'border-b border-[color:var(--alpha-border)] bg-canvas/65 backdrop-blur-2xl shadow-[0_8px_30px_-18px_var(--accent-line)]'
           : 'border-b border-transparent bg-canvas/25 backdrop-blur-md'
       }`}
     >
@@ -49,6 +51,7 @@ export function Navbar() {
         <div className="ml-auto flex items-center gap-2.5">
           <div className="hidden items-center gap-2 sm:flex">
             <CursorCustomizerButton />
+            <FocusModeToggle compact />
             <ThemeToggle />
           </div>
 
@@ -75,10 +78,31 @@ export function Navbar() {
             aria-expanded={open}
             className="icon-btn lg:hidden"
           >
-            {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            <MorphIcon
+              active={open}
+              inactive={<Menu className="h-4 w-4" />}
+              activeIcon={<X className="h-4 w-4" />}
+              className="h-4 w-4"
+            />
           </button>
         </div>
       </div>
+
+      {location.pathname === '/' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-transparent"
+        >
+          <span
+            data-testid="landing-scroll-progress"
+            className="block h-full w-full origin-left transition-transform duration-150 ease-out"
+            style={{
+              transform: 'scaleX(var(--scroll-progress, 0))',
+              background: 'linear-gradient(90deg in oklch, var(--brand), var(--accent-strong), var(--sage))',
+            }}
+          />
+        </div>
+      )}
 
       {open && (
         <div className="fade-in max-h-[calc(100vh-4.5rem)] overflow-y-auto border-t border-line bg-surface/85 px-4 py-4 backdrop-blur-2xl sm:px-5 lg:hidden">
@@ -109,7 +133,10 @@ export function Navbar() {
             )}
             <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
               <span className="text-xs text-muted">Appearance</span>
-              <ThemeToggle />
+              <div className="flex items-center gap-2">
+                <FocusModeToggle compact />
+                <ThemeToggle />
+              </div>
             </div>
           </div>
         </div>

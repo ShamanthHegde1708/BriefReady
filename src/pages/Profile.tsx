@@ -1,10 +1,13 @@
 import {
   AlertTriangle,
   Check,
+  Eye,
+  EyeOff,
   Github,
   Globe,
   KeyRound,
   Linkedin,
+  LockKeyhole,
   LogOut,
   Mail,
   Phone,
@@ -23,7 +26,15 @@ import { formatDate } from '../lib/format';
 import { useToast } from '../lib/toast';
 
 export function Profile() {
-  const { user, logout, updateProfile, setTwoFactor, requestAccountDeletion, confirmAccountDeletion } = useAuth();
+  const {
+    user,
+    logout,
+    updateProfile,
+    changePassword,
+    setTwoFactor,
+    requestAccountDeletion,
+    confirmAccountDeletion,
+  } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
 
@@ -36,6 +47,16 @@ export function Profile() {
   const [portfolioName, setPortfolioName] = useState(user?.portfolioName ?? '');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+
+  const [pwOpen, setPwOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSaved, setPwSaved] = useState(false);
 
   const [twoFactorSaving, setTwoFactorSaving] = useState(false);
   const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
@@ -86,6 +107,38 @@ export function Profile() {
       setProfileError(err instanceof Error ? err.message : 'Could not update your profile.');
     } finally {
       setProfileSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setPwError(null);
+    setPwSaved(false);
+    if (!currentPassword) {
+      setPwError('Enter your current password.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPwError('New password needs at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('New password and confirmation do not match.');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPwSaved(true);
+      setPwOpen(false);
+      notify('Your password has been updated.', 'success');
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Could not change your password.');
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -324,6 +377,119 @@ export function Profile() {
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-accent" />
               <h2 className="text-lg text-ink">Account &amp; security</h2>
+            </div>
+
+            <div className="mt-3 rounded-xl border border-line bg-surface2 p-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-ink">Password</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                    Update your sign-in password anytime. Other open sessions will be signed out.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPwOpen((prev) => !prev);
+                    setPwError(null);
+                    setPwSaved(false);
+                  }}
+                  aria-expanded={pwOpen}
+                  className="btn btn-secondary btn-sm shrink-0"
+                >
+                  <LockKeyhole className="h-3.5 w-3.5" />
+                  {pwOpen ? 'Cancel' : 'Change password'}
+                </button>
+              </div>
+
+              {pwSaved && !pwOpen && (
+                <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--ok-ink)]">
+                  <Check className="h-3.5 w-3.5" /> Password changed successfully.
+                </p>
+              )}
+
+              {pwOpen && (
+                <form onSubmit={handleChangePassword} className="mt-3.5 space-y-3 border-t border-line pt-3.5" noValidate>
+                  <FormError message={pwError} />
+
+                  <Field label="Current password" required>
+                    {(id, describedBy) => (
+                      <div className="relative">
+                        <input
+                          id={id}
+                          type={showCurrentPw ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          value={currentPassword}
+                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          aria-describedby={describedBy}
+                          placeholder="Enter current password"
+                          className="input !pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPw((v) => !v)}
+                          aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-faint hover:text-ink"
+                        >
+                          {showCurrentPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                    )}
+                  </Field>
+
+                  <Field label="New password" hint="Minimum 8 characters." required>
+                    {(id, describedBy) => (
+                      <div className="relative">
+                        <input
+                          id={id}
+                          type={showNewPw ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          aria-describedby={describedBy}
+                          placeholder="At least 8 characters"
+                          className="input !pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPw((v) => !v)}
+                          aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-faint hover:text-ink"
+                        >
+                          {showNewPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                    )}
+                  </Field>
+
+                  <Field label="Confirm new password" required>
+                    {(id, describedBy) => (
+                      <input
+                        id={id}
+                        type={showNewPw ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        aria-describedby={describedBy}
+                        placeholder="Re-enter new password"
+                        className="input"
+                      />
+                    )}
+                  </Field>
+
+                  <button type="submit" disabled={pwSaving} className="btn btn-primary btn-sm w-full">
+                    {pwSaving ? (
+                      <>
+                        <Spinner /> Updating password…
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-3.5 w-3.5" /> Save new password
+                      </>
+                    )}
+                  </button>
+                </form>
+              )}
             </div>
 
             <div className="mt-3 rounded-xl border border-line bg-surface2 p-3.5">

@@ -5,6 +5,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 export type Density = 'compact' | 'comfortable';
 export type RadiusMode = 'sharp' | 'structured' | 'rounded';
 export type MotionMode = 'expressive' | 'calm';
+export type NavLayout = 'top' | 'side';
 export type AccentId =
   | 'lavender'
   | 'sage'
@@ -52,6 +53,8 @@ export interface Appearance {
   cursorRing: boolean;
   cursorRipple: boolean;
   cursorTilt: boolean;
+  navLayout: NavLayout;
+  focusMode: boolean;
 }
 
 export interface WorkspacePersonality {
@@ -68,7 +71,7 @@ export interface WorkspacePersonality {
     muted: string;
     radius: string;
   };
-  settings: Omit<Appearance, 'personality'>;
+  settings: Omit<Appearance, 'personality' | 'navLayout' | 'focusMode'>;
 }
 
 const ACCENT_PREVIEW_COLORS: Record<
@@ -450,6 +453,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   cursorRing: true,
   cursorRipple: true,
   cursorTilt: true,
+  navLayout: 'top',
+  focusMode: false,
 };
 
 const STORAGE_KEY = 'briefready:appearance';
@@ -532,6 +537,8 @@ function readAppearance(customList: WorkspacePersonality[]): Appearance {
       cursorRing: typeof parsed.cursorRing === 'boolean' ? parsed.cursorRing : true,
       cursorRipple: typeof parsed.cursorRipple === 'boolean' ? parsed.cursorRipple : true,
       cursorTilt: typeof parsed.cursorTilt === 'boolean' ? parsed.cursorTilt : true,
+      navLayout: parsed.navLayout === 'side' || parsed.navLayout === 'top' ? parsed.navLayout : 'top',
+      focusMode: Boolean(parsed.focusMode),
     };
   } catch {
     return DEFAULT_APPEARANCE;
@@ -550,6 +557,7 @@ function applyAppearance(appearance: Appearance) {
   root.dataset.cursorStyle = appearance.cursorStyle;
   root.dataset.cursorSize = appearance.cursorSize;
   root.dataset.cursorTilt = appearance.cursorTilt ? 'true' : 'false';
+  root.dataset.focusMode = appearance.focusMode ? 'true' : 'false';
   root.style.setProperty('--ui-font', FONT_STACKS[appearance.uiFont] ?? FONT_STACKS['IBM Plex Sans']);
   root.style.setProperty(
     '--heading-font',
@@ -634,14 +642,25 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setAppearance = useCallback((patch: Partial<Appearance>) => {
-    if ('mode' in patch || 'accent' in patch || 'radiusMode' in patch || 'density' in patch) {
+    if (
+      'mode' in patch ||
+      'accent' in patch ||
+      'radiusMode' in patch ||
+      'density' in patch ||
+      'navLayout' in patch ||
+      'focusMode' in patch
+    ) {
       triggerSmoothThemeTransition();
     }
-    setState((prev) => ({
-      ...prev,
-      ...patch,
-      personality: patch.personality ?? 'custom',
-    }));
+    setState((prev) => {
+      const keys = Object.keys(patch);
+      const keepPersonality = keys.every((k) => k === 'navLayout' || k === 'focusMode');
+      return {
+        ...prev,
+        ...patch,
+        personality: patch.personality ?? (keepPersonality ? prev.personality : 'custom'),
+      };
+    });
   }, []);
 
   const applyPersonality = useCallback(
@@ -650,10 +669,12 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
         WORKSPACE_PERSONALITIES.find((p) => p.id === id) ?? customPersonalities.find((p) => p.id === id);
       if (!preset) return;
       triggerSmoothThemeTransition();
-      setState({
+      setState((prev) => ({
         personality: preset.id,
+        navLayout: prev.navLayout,
+        focusMode: prev.focusMode,
         ...preset.settings,
-      });
+      }));
     },
     [customPersonalities],
   );
@@ -669,7 +690,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       const radius =
         appearance.radiusMode === 'sharp' ? '4px' : appearance.radiusMode === 'rounded' ? '12px' : '7px';
 
-      const { personality: _unused, ...rest } = appearance;
+      const { personality: _unused, navLayout: _unusedLayout, focusMode: _unusedFocus, ...rest } = appearance;
       const created: WorkspacePersonality = {
         id: `custom-${Date.now()}`,
         title,

@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { EmailConfigView, EmailStatus } from '../lib/records';
 import { useToast } from '../lib/toast';
-import { Field, FormError, Spinner } from './ui';
+import { ConfirmDeleteModal, Field, FormError, Spinner } from './ui';
 
 type PresetId = 'gmail' | 'outlook' | 'custom' | 'resend';
 
@@ -40,6 +40,7 @@ export function EmailDeliverySetup({ onStatusChange, compact = false }: EmailDel
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testMessage, setTestMessage] = useState<string | null>(null);
 
@@ -194,6 +195,7 @@ export function EmailDeliverySetup({ onStatusChange, compact = false }: EmailDel
       setResendApiKey('');
       setView((prev) => (prev ? { ...prev, active: data.active, saved: null } : null));
       onStatusChange?.(data.active);
+      setConfirmDisconnectOpen(false);
       notify('Saved email settings removed.', 'info');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove saved settings.');
@@ -224,7 +226,7 @@ export function EmailDeliverySetup({ onStatusChange, compact = false }: EmailDel
           {saved && (
             <button
               type="button"
-              onClick={disconnect}
+              onClick={() => setConfirmDisconnectOpen(true)}
               disabled={disconnecting}
               className="inline-flex items-center gap-1 rounded-lg border border-[color:var(--ok-line)] bg-surface/70 px-2 py-1 text-[11px] font-medium text-ink hover:border-linestrong"
             >
@@ -470,6 +472,19 @@ export function EmailDeliverySetup({ onStatusChange, compact = false }: EmailDel
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" />
         Credentials are stored only on the BriefReady server and are never sent back to the browser.
       </p>
+
+      <ConfirmDeleteModal
+        open={confirmDisconnectOpen}
+        onClose={() => setConfirmDisconnectOpen(false)}
+        onConfirm={disconnect}
+        title="Disconnect saved email delivery?"
+        description="This removes your saved SMTP / Resend delivery credentials from BriefReady."
+        itemName={saved ? `${saved.from || saved.provider} configuration` : 'Email delivery configuration'}
+        consequence="Direct client email sending will revert to any server fallback until you reconnect."
+        confirmLabel="Disconnect email"
+        cancelLabel="Keep connected"
+        busy={disconnecting}
+      />
     </div>
   );
 }

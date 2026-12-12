@@ -83,7 +83,9 @@ export function ThemeToggle({ compact = false, iconOnly = false }: { compact?: b
     <button
       type="button"
       onClick={cycleMode}
-      className="group relative inline-flex items-center gap-2 rounded-full border border-[color:var(--accent-line)] bg-surface p-1 pr-1.5 text-muted shadow-[0_2px_10px_-6px_var(--accent-tint)] transition-all hover:border-[var(--brand,#c8b5eb)]"
+      className={`group relative inline-flex items-center gap-2 rounded-full border border-[color:var(--accent-line)] bg-surface text-muted shadow-[0_2px_10px_-6px_var(--accent-tint)] transition-all hover:border-[var(--brand,#c8b5eb)] ${
+        compact ? 'p-1' : 'p-1 pr-1.5'
+      }`}
       aria-label={`${MODE_LABEL[mode]}. Activate to switch theme.`}
       title={`${MODE_LABEL[mode]} — click to cycle Daylight / Midnight / Auto`}
     >

@@ -5,8 +5,10 @@ import {
   Loader2,
   X,
 } from 'lucide-react';
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { usePresence, useShakeOnError } from '../lib/motion';
+import { KineticHeading } from './MotionPrimitives';
 
 export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
   return <Loader2 className={`animate-spin ${className}`} aria-hidden="true" />;
@@ -46,11 +48,13 @@ export function Field({ label, hint, error, required, children }: FieldProps) {
 }
 
 export function FormError({ message }: { message: string | null }) {
+  const shakeSeq = useShakeOnError(message);
   if (!message) return null;
   return (
     <div
+      key={shakeSeq}
       role="alert"
-      className="flex items-start gap-2 rounded-xl border border-[color:var(--alert-line)] bg-[color:var(--alert-bg)] px-4 py-3 text-sm text-[color:var(--alert-ink)]"
+      className="shake-error flex items-start gap-2 rounded-xl border border-[color:var(--alert-line)] bg-[color:var(--alert-bg)] px-4 py-3 text-sm text-[color:var(--alert-ink)]"
     >
       <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <span className="leading-relaxed">{message}</span>
@@ -72,24 +76,60 @@ interface SegmentedProps<T extends string> {
 }
 
 export function Segmented<T extends string>({ options, value, onChange, ariaLabel, size = 'md' }: SegmentedProps<T>) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [indicator, setIndicator] = useState<{ left: number; width: number; top: number; height: number } | null>(null);
+
+  useEffect(() => {
+    const syncIndicator = () => {
+      const btn = btnRefs.current[value];
+      if (!btn || !containerRef.current || btn.offsetWidth === 0) return;
+      setIndicator({
+        left: btn.offsetLeft,
+        top: btn.offsetTop,
+        width: btn.offsetWidth,
+        height: btn.offsetHeight,
+      });
+    };
+    syncIndicator();
+    window.addEventListener('resize', syncIndicator);
+    return () => window.removeEventListener('resize', syncIndicator);
+  }, [value, options.length, size]);
+
   return (
     <div
+      ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
-      className="inline-flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface2 p-1"
+      className="relative inline-flex flex-wrap items-center gap-1 rounded-full border border-[color:var(--alpha-border)] bg-surface2 p-1"
     >
+      {indicator && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute rounded-full bg-surface shadow-[0_1px_4px_rgba(20,16,36,0.1)] transition-[left,top,width,height] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{
+            left: `${indicator.left}px`,
+            top: `${indicator.top}px`,
+            width: `${indicator.width}px`,
+            height: `${indicator.height}px`,
+          }}
+        />
+      )}
       {options.map((option) => {
         const active = option.id === value;
         return (
           <button
             key={option.id}
+            ref={(el) => {
+              btnRefs.current[option.id] = el;
+            }}
             type="button"
             role="tab"
             aria-selected={active}
             onClick={() => onChange(option.id)}
-            className={`rounded-full font-medium transition-all active:scale-[0.96] ${
+            className={`relative z-10 rounded-full font-medium transition-colors active:scale-[0.96] ${
               size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-3.5 py-1.5 text-xs'
-            } ${active ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(36,35,43,0.08)]' : 'text-muted hover:text-ink'}`}
+            } ${active ? 'text-ink' : 'text-muted hover:text-ink'}`}
           >
             {option.label}
           </button>
@@ -114,7 +154,13 @@ export function PageHeading({
     <div className="reveal flex flex-wrap items-end justify-between gap-5">
       <div className="max-w-2xl">
         {eyebrow && <p className="eyebrow mb-2.5">{eyebrow}</p>}
-        <h1 className="text-[2rem] leading-[1.12] text-ink sm:text-[2.5rem]">{title}</h1>
+        <h1 className="text-[2rem] leading-[1.12] text-ink sm:text-[2.5rem]">
+          {typeof title === 'string' ? (
+            <KineticHeading as="span" text={title} triggerOnView={false} />
+          ) : (
+            title
+          )}
+        </h1>
         {description && <p className="mt-3 text-sm leading-relaxed text-muted sm:text-[0.9375rem]">{description}</p>}
       </div>
       {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
@@ -176,10 +222,16 @@ export function Modal({
   wide,
   fullScreenMobile,
 }: ModalProps) {
+  const { mounted, state: presenceState } = usePresence(open, 145);
+  const isExiting = presenceState === 'exit';
+
   useEffect(() => {
     if (!open) return;
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        if (document.querySelector('[data-dropdown-portal="true"]')) return;
+        onClose();
+      }
     };
     document.addEventListener('keydown', handler);
     const previous = document.body.style.overflow;
@@ -190,10 +242,15 @@ export function Modal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[rgba(20,19,25,0.45)] p-0 backdrop-blur-[2px] sm:items-center sm:p-6">
+    <div
+      aria-hidden={isExiting ? true : undefined}
+      className={`fixed inset-0 z-[70] flex items-end justify-center bg-[rgba(20,19,25,0.45)] p-0 backdrop-blur-[2px] sm:items-center sm:p-6 ${
+        isExiting ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+      }`}
+    >
       <button
         type="button"
         aria-label="Close dialog"
@@ -202,10 +259,12 @@ export function Modal({
         className="absolute inset-0 cursor-default"
       />
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`pop-in relative flex max-h-[92vh] w-full flex-col overflow-hidden border border-line bg-surface shadow-[0_40px_80px_-30px_rgba(20,19,25,0.55)] ${
+        role={isExiting ? undefined : 'dialog'}
+        aria-modal={isExiting ? undefined : true}
+        aria-label={isExiting ? undefined : title}
+        className={`relative flex max-h-[92vh] w-full flex-col overflow-hidden border border-[color:var(--alpha-border)] bg-surface shadow-[0_40px_80px_-30px_rgba(20,19,25,0.55)] ${
+          isExiting ? 'motion-exit' : 'motion-enter'
+        } ${
           fullScreenMobile ? 'h-[92vh] rounded-t-[24px] sm:h-auto sm:rounded-[24px]' : 'rounded-t-[24px] sm:rounded-[24px]'
         } ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
       >
@@ -272,3 +331,9 @@ export function ProfileAvatar({
     </span>
   );
 }
+
+export { ConfirmDeleteModal } from './ConfirmDeleteModal';
+export type { ConfirmDeleteModalProps } from './ConfirmDeleteModal';
+export { DropdownSelect } from './DropdownSelect';
+export type { DropdownOption, DropdownSelectProps } from './DropdownSelect';
+export { AnimatedCheck, RollingNumber } from './MotionPrimitives';

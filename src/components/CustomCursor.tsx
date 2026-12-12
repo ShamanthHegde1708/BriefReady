@@ -150,16 +150,20 @@ export function CustomCursor() {
   const ringRef = useRef<HTMLDivElement | null>(null);
   const rippleRef = useRef<HTMLDivElement | null>(null);
 
-  const enabled = appearance.cursorStyle !== 'system';
+  const enabled = !appearance.focusMode && appearance.cursorStyle !== 'system';
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const finePointer = window.matchMedia('(pointer: fine)').matches;
     const canHover = window.matchMedia('(hover: hover)').matches;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!finePointer || !canHover || reducedMotion) return;
-
+    const narrowViewport = window.innerWidth < 768;
     const root = document.documentElement;
+    if (!finePointer || !canHover || reducedMotion || appearance.focusMode || narrowViewport) {
+      root.classList.remove('has-custom-cursor');
+      return;
+    }
+
     if (enabled) {
       root.classList.add('has-custom-cursor');
     } else {
@@ -183,9 +187,20 @@ export function CustomCursor() {
     let surfaceRaf = 0;
     let activeSurface: HTMLElement | null = null;
     let activeRect: DOMRect | null = null;
+    let activeMagnet: HTMLElement | null = null;
+    let magnetRect: DOMRect | null = null;
     let lastTarget: EventTarget | null = null;
 
+    const clearMagnet = () => {
+      if (!activeMagnet) return;
+      activeMagnet.style.setProperty('--mag-x', '0px');
+      activeMagnet.style.setProperty('--mag-y', '0px');
+      activeMagnet = null;
+      magnetRect = null;
+    };
+
     const clearSurface = () => {
+      clearMagnet();
       if (!activeSurface) return;
       activeSurface.style.setProperty('--surface-active', '0');
       activeSurface.style.setProperty('--surface-rx', '0');
@@ -206,6 +221,23 @@ export function CustomCursor() {
         ambient.style.setProperty('--pointer-y', `${((mouseY / h) * 100).toFixed(1)}%`);
       }
 
+      // Magnetic attraction on primary CTA buttons (desktop fine-pointer only)
+      const magnetCandidate =
+        lastTarget instanceof Element ? (lastTarget.closest('.btn-primary:not(:disabled)') as HTMLElement | null) : null;
+      if (magnetCandidate !== activeMagnet) {
+        clearMagnet();
+        activeMagnet = magnetCandidate;
+        magnetRect = activeMagnet ? activeMagnet.getBoundingClientRect() : null;
+      }
+      if (activeMagnet && magnetRect && magnetRect.width && magnetRect.height) {
+        const dx = (mouseX - (magnetRect.left + magnetRect.width / 2)) / (magnetRect.width / 2);
+        const dy = (mouseY - (magnetRect.top + magnetRect.height / 2)) / (magnetRect.height / 2);
+        const mx = Math.max(-1, Math.min(1, dx)) * 4.5;
+        const my = Math.max(-1, Math.min(1, dy)) * 3.5;
+        activeMagnet.style.setProperty('--mag-x', `${mx.toFixed(2)}px`);
+        activeMagnet.style.setProperty('--mag-y', `${my.toFixed(2)}px`);
+      }
+
       const candidate =
         lastTarget instanceof Element ? (lastTarget.closest(SURFACE_GLOW_SELECTOR) as HTMLElement | null) : null;
       const resolved =
@@ -214,7 +246,11 @@ export function CustomCursor() {
           : null;
 
       if (resolved !== activeSurface) {
-        clearSurface();
+        if (activeSurface) {
+          activeSurface.style.setProperty('--surface-active', '0');
+          activeSurface.style.setProperty('--surface-rx', '0');
+          activeSurface.style.setProperty('--surface-ry', '0');
+        }
         activeSurface = resolved;
         activeRect = activeSurface ? activeSurface.getBoundingClientRect() : null;
       }
@@ -231,6 +267,7 @@ export function CustomCursor() {
 
     const invalidateRect = () => {
       if (activeSurface) activeRect = activeSurface.getBoundingClientRect();
+      if (activeMagnet) magnetRect = activeMagnet.getBoundingClientRect();
     };
 
     const applyMode = (nextMode: CursorMode, nextPressed: boolean, nextVisible: boolean) => {

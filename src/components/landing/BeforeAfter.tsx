@@ -1,5 +1,6 @@
 import { ArrowRight, Check, CircleAlert, HelpCircle, RotateCcw } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
+import { TextScramble } from '../MotionPrimitives';
 import { cursorCardProps } from './cursorMotion';
 
 type Finding = {
@@ -36,7 +37,7 @@ const KIND = {
   },
 } as const;
 
-export function BeforeAfter() {
+export function BeforeAfter({ sectionActive = true, onAdvancePath }: { sectionActive?: boolean; onAdvancePath?: () => void }) {
   const [active, setActive] = useState<string | null>('modern');
   const [revealed, setRevealed] = useState(true);
 
@@ -50,7 +51,17 @@ export function BeforeAfter() {
           <div className="max-w-2xl">
             <p className="landing-text eyebrow">The translation, in one screen</p>
             <h2 className="landing-text landing-text-d1 mt-3 text-[2rem] leading-[1.12] text-ink sm:text-[2.35rem]">
-              One message in. <span className="italic text-accent-strong">A shared understanding out.</span>
+              <TextScramble as="span" text="One message in." active={sectionActive} durationMs={500} />{' '}
+              <span className="oklch-text-gradient italic">
+                <TextScramble
+                  as="span"
+                  text="A shared understanding out."
+                  active={sectionActive}
+                  delayMs={150}
+                  durationMs={560}
+                  inheritColor
+                />
+              </span>
             </h2>
             <p className="landing-text landing-text-d2 mt-2 text-sm leading-relaxed text-muted sm:text-[0.95rem]">
               BriefReady keeps the client&apos;s exact words visible while it separates what is known from what
@@ -72,10 +83,10 @@ export function BeforeAfter() {
 
         <div className="mt-8 grid gap-5 lg:mt-4 lg:grid-cols-12">
           {/* BEFORE */}
-          <div className="relative lg:col-span-5">
+          <div className="parallax-scroll-card relative lg:col-span-5" data-clip-reveal="left" data-revealed="false">
             <div
-              className="cursor-depth absolute left-3 top-3 -z-0 h-full w-full rounded-[22px] border border-line bg-surface/60"
-              style={{ '--depth-x': '-7px', '--depth-y': '-6px' } as CSSProperties}
+              className="parallax-layer-slow cursor-depth absolute left-3 top-3 -z-0 h-full w-full rounded-[22px] border border-[color:var(--alpha-border)] bg-surface/60"
+              style={{ '--depth-x': '-7px', '--depth-y': '-6px', '--px-x': '-10px' } as CSSProperties}
               aria-hidden="true"
             />
             <article
@@ -143,11 +154,11 @@ export function BeforeAfter() {
           </div>
 
           {/* AFTER */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7" data-clip-reveal="right" data-revealed="false" style={{ '--reveal-delay': 1 } as CSSProperties}>
             <div
               {...cursorCardProps}
               style={{ '--drift-x': '6px', '--drift-y': '4px' } as CSSProperties}
-              className="cursor-card relative h-full overflow-hidden rounded-[22px] border border-line bg-surface p-6 sm:p-8 lg:p-5"
+              className="glass-surface cursor-card relative h-full overflow-hidden rounded-[22px] p-6 sm:p-8 lg:p-5"
             >
               <div className="landing-text flex items-center justify-between">
                 <span className="eyebrow">After · the brief</span>
@@ -198,11 +209,21 @@ export function BeforeAfter() {
                 )}
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--alpha-border)] pt-4">
                 <p className="text-[11px] text-faint">Six findings from one 26-word message — none of them invented.</p>
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-strong">
-                  Source traceability on <ArrowRight className="h-3 w-3" />
-                </span>
+                {onAdvancePath ? (
+                  <button
+                    type="button"
+                    onClick={onAdvancePath}
+                    className="btn btn-soft btn-sm !py-1.5 text-[11px]"
+                  >
+                    Next: Explore toolset <ArrowRight className="h-3 w-3" />
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-strong">
+                    Source traceability on <ArrowRight className="h-3 w-3" />
+                  </span>
+                )}
               </div>
             </div>
           </div>

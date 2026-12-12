@@ -36,6 +36,7 @@ interface AuthContextValue {
   verifyTwoFactor: (challengeToken: string, code: string) => Promise<void>;
   resendTwoFactor: (challengeToken: string) => Promise<{ emailHint: string }>;
   updateProfile: (input: UpdateProfileInput) => Promise<AuthUser>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   setTwoFactor: (enabled: boolean) => Promise<AuthUser>;
   requestAccountDeletion: () => Promise<{ challengeToken: string; emailHint: string }>;
   confirmAccountDeletion: (challengeToken: string, code: string) => Promise<void>;
@@ -115,6 +116,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data.user;
   }, []);
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await api<{ ok: boolean }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  }, []);
+
   const setTwoFactor = useCallback(async (enabled: boolean) => {
     const data = await api<{ user: AuthUser }>('/auth/2fa', {
       method: 'PUT',
@@ -167,6 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyTwoFactor,
       resendTwoFactor,
       updateProfile,
+      changePassword,
       setTwoFactor,
       requestAccountDeletion,
       confirmAccountDeletion,
@@ -181,6 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyTwoFactor,
       resendTwoFactor,
       updateProfile,
+      changePassword,
       setTwoFactor,
       requestAccountDeletion,
       confirmAccountDeletion,

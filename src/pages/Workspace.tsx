@@ -14,9 +14,13 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EmailComposer } from '../components/EmailComposer';
+import { ConfirmDeleteModal } from '../components/ui';
+import { AccordionMorph, KineticHeading } from '../components/MotionPrimitives';
 import { ClarifyView } from '../components/workspace/ClarifyView';
 import { CommunicateView } from '../components/workspace/CommunicateView';
 import { PrepareView } from '../components/workspace/PrepareView';
+import { RequestToBriefSequence } from '../components/workspace/RequestToBriefSequence';
+import { getMorphBriefId } from '../lib/motion';
 import { analyzeClientRequest } from '../engine/analyzer';
 import { generateBriefSections, generateDeliverables } from '../engine/briefGenerator';
 import { generateClientQuestions } from '../engine/questionGenerator';
@@ -77,6 +81,7 @@ export function Workspace() {
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [draftText, setDraftText] = useState('');
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [title, setTitle] = useState('');
   const [sections, setSections] = useState<BriefSection[]>([]);
@@ -89,6 +94,7 @@ export function Workspace() {
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [justAnalyzed, setJustAnalyzed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hydrating, setHydrating] = useState(true);
   const [emails, setEmails] = useState<EmailRecord[]>([]);
@@ -123,6 +129,7 @@ export function Workspace() {
     setEmails([]);
     setActiveEmail(null);
     setGeneratedReplyDraft(null);
+    setJustAnalyzed(false);
     setError(null);
     setStep(1);
     setHydrating(false);
@@ -236,7 +243,7 @@ export function Workspace() {
     const timer = setTimeout(async () => {
       setSaving(true);
       try {
-        if (briefIdRef.current) {
+        if (briefIdRef.current && briefIdRef.current !== 'demo') {
           const result = await api<{ brief: BriefRecord }>(`/briefs/${briefIdRef.current}`, {
             method: 'PATCH',
             body: JSON.stringify(payload),
@@ -303,6 +310,7 @@ export function Workspace() {
       setTitle((prev) => (prev.trim() ? prev : defaultBriefTitle(result)));
       setActiveId(result.confirmed[0]?.id ?? result.unclear[0]?.id ?? result.missing[0]?.id ?? null);
       setGeneratedReplyDraft(null);
+      setJustAnalyzed(true);
       setStep(2);
       notify(pickBriefReadyMessage());
     }, 380);
@@ -553,50 +561,63 @@ export function Workspace() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="min-w-0 w-full sm:flex-1">
-          <Link to={user ? '/briefs' : '/'} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted hover:text-ink">
-            <ArrowLeft className="h-3 w-3" /> {user ? 'All briefs' : 'Back to BriefReady'}
-          </Link>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Untitled project"
-              aria-label="Project title"
-              className="min-w-[12rem] max-w-full flex-1 bg-transparent text-[1.7rem] leading-tight text-ink outline-none placeholder:text-faint sm:text-[2rem]"
-              style={{ fontFamily: 'var(--heading-font)' }}
-            />
-            {hasAnalysis && (
-              <span className={`chip ${statusMeta.tone === 'ok' ? 'chip-ok' : statusMeta.tone === 'warn' ? 'chip-warn' : 'chip-accent'}`}>
-                {statusMeta.label}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-faint">
-            <span>
-              {saving ? 'Saving…' : updatedAt ? `Saved ${relativeTime(updatedAt)}` : 'Nothing saved yet'}
-            </span>
-            {hasAnalysis && (
-              <>
-                <span className="h-2.5 w-px bg-line" />
-                <span>{analysis!.confirmed.length} confirmed</span>
-                <span>·</span>
-                <span>{analysis!.unclear.length + analysis!.missing.length} open decisions</span>
-              </>
-            )}
-          </p>
-        </div>
+      {(() => {
+        const requestedBriefId = searchParams.get('brief') ?? briefId;
+        const morphTargetId = getMorphBriefId();
+        const isMorphTarget = Boolean(morphTargetId && requestedBriefId && morphTargetId === requestedBriefId);
+        return (
+          <div
+            style={{ viewTransitionName: isMorphTarget ? 'brief-morph-card' : undefined }}
+            className="flex flex-col gap-3 rounded-2xl sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+          >
+            <div className="min-w-0 w-full sm:flex-1">
+              <Link to={user ? '/briefs' : '/'} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted hover:text-ink">
+                <ArrowLeft className="h-3 w-3" /> {user ? 'All briefs' : 'Back to BriefReady'}
+              </Link>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                <input
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder="Untitled project"
+                  aria-label="Project title"
+                  className="min-w-[12rem] max-w-full flex-1 bg-transparent text-[1.7rem] leading-tight text-ink outline-none placeholder:text-faint sm:text-[2rem]"
+                  style={{
+                    fontFamily: 'var(--heading-font)',
+                    viewTransitionName: isMorphTarget ? 'brief-morph-title' : undefined,
+                  }}
+                />
+                {hasAnalysis && (
+                  <span className={`chip ${statusMeta.tone === 'ok' ? 'chip-ok' : statusMeta.tone === 'warn' ? 'chip-warn' : 'chip-accent'}`}>
+                    {statusMeta.label}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-faint">
+                <span>
+                  {saving ? 'Saving…' : updatedAt ? `Saved ${relativeTime(updatedAt)}` : 'Nothing saved yet'}
+                </span>
+                {hasAnalysis && (
+                  <>
+                    <span className="h-2.5 w-px bg-line" />
+                    <span>{analysis!.confirmed.length} confirmed</span>
+                    <span>·</span>
+                    <span>{analysis!.unclear.length + analysis!.missing.length} open decisions</span>
+                  </>
+                )}
+              </p>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-          <button type="button" onClick={resetToEmpty} className="btn btn-ghost btn-sm">
-            <RotateCcw className="h-3.5 w-3.5" /> New request
-          </button>
-          <button type="button" onClick={() => openComposer()} disabled={!hasAnalysis} className="btn btn-primary btn-sm">
-            <Mail className="h-3.5 w-3.5" /> Draft email to client
-          </button>
-        </div>
-      </div>
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+              <button type="button" onClick={resetToEmpty} className="btn btn-ghost btn-sm">
+                <RotateCcw className="h-3.5 w-3.5" /> New request
+              </button>
+              <button type="button" onClick={() => openComposer()} disabled={!hasAnalysis} className="btn btn-primary btn-sm">
+                <Mail className="h-3.5 w-3.5" /> Draft email to client
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Progress */}
       <div className="interactive-card rounded-2xl border border-line bg-surface p-2">
@@ -612,12 +633,12 @@ export function Workspace() {
                   onClick={() => !disabled && setStep(item.id)}
                   disabled={disabled}
                   aria-current={active ? 'step' : undefined}
-                  className={`flex w-full min-w-0 items-center gap-2 rounded-xl px-2 py-2 text-left transition-all duration-200 active:scale-[0.98] sm:gap-2.5 sm:px-2.5 ${
+                  className={`flex w-full min-w-0 items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors duration-150 sm:gap-2.5 sm:px-2.5 ${
                     active
                       ? 'bg-accent-tint shadow-[0_2px_10px_-6px_var(--accent-line)]'
                       : disabled
                         ? 'opacity-45'
-                        : 'hover:-translate-y-0.5 hover:bg-surface2'
+                        : 'hover:bg-surface2'
                   }`}
                 >
                   <span
@@ -638,7 +659,37 @@ export function Workspace() {
                     <span className="hidden truncate text-[10px] text-faint sm:block">{item.caption}</span>
                   </span>
                 </button>
-                {index < STEPS.length - 1 && <span className="hidden h-px w-4 bg-line sm:block" aria-hidden="true" />}
+                {index < STEPS.length - 1 && (
+                  <svg
+                    width="22"
+                    height="10"
+                    viewBox="0 0 22 10"
+                    fill="none"
+                    className="hidden shrink-0 sm:block"
+                    aria-hidden="true"
+                  >
+                    <line
+                      x1="1"
+                      y1="5"
+                      x2="21"
+                      y2="5"
+                      stroke="var(--alpha-border)"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1="1"
+                      y1="5"
+                      x2="21"
+                      y2="5"
+                      stroke="var(--accent-strong)"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      data-active={step > item.id ? 'true' : 'false'}
+                      className="svg-path-connector"
+                    />
+                  </svg>
+                )}
               </li>
             );
           })}
@@ -656,9 +707,11 @@ export function Workspace() {
       {/* STEP 1 — Understand */}
       {step === 1 && (
         <div className="fade-in grid gap-4 lg:grid-cols-12">
-          <section className="interactive-card lg:col-span-8 rounded-[22px] border border-line bg-surface p-5 sm:p-7">
+          <section className="interactive-card focus-spotlight lg:col-span-8 rounded-[22px] border border-line bg-surface p-5 sm:p-7">
             <p className="eyebrow">Step 01 · Understand</p>
-            <h1 className="mt-2 text-[1.8rem] leading-tight text-ink sm:text-[2.1rem]">Let&apos;s understand your project.</h1>
+            <h1 className="mt-2 text-[1.8rem] leading-tight text-ink sm:text-[2.1rem]">
+              <KineticHeading as="span" text="Let's understand your project." triggerOnView={false} />
+            </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
               Paste the exact message your client sent — email, WhatsApp, Slack, or your notes from a call. We keep it
               visible while we sort facts from assumptions.
@@ -709,12 +762,21 @@ export function Workspace() {
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <p className="font-mono text-[11px] text-faint">
-                {draftText.length} characters · {draftText.trim() ? draftText.trim().split(/\s+/).length : 0} words
+                {isAnalyzing ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-accent-strong">
+                    <Sparkles className="h-3 w-3 animate-pulse" />
+                    Parsing confirmed scope &amp; open questions…
+                  </span>
+                ) : (
+                  <>
+                    {draftText.length} characters · {draftText.trim() ? draftText.trim().split(/\s+/).length : 0} words
+                  </>
+                )}
               </p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setDraftText('')}
+                  onClick={() => setConfirmClearOpen(true)}
                   disabled={!draftText}
                   className="btn btn-ghost btn-sm"
                 >
@@ -778,6 +840,27 @@ export function Workspace() {
                 </div>
               </div>
             )}
+
+            <div className="rounded-[22px] border border-line bg-surface p-4 space-y-2">
+              <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">
+                Quick FAQ
+              </p>
+              <AccordionMorph title="What counts as confirmed?">
+                <p className="px-3.5 pb-3 text-[11px] leading-relaxed text-muted">
+                  Only facts written directly by the client. Every confirmed requirement stays linked to its supporting quote.
+                </p>
+              </AccordionMorph>
+              <AccordionMorph title="How are missing decisions caught?">
+                <p className="px-3.5 pb-3 text-[11px] leading-relaxed text-muted">
+                  BriefReady checks essential project areas like timeline, budget, page count, and asset owners against your scope.
+                </p>
+              </AccordionMorph>
+              <AccordionMorph title="Can I edit the final brief?">
+                <p className="px-3.5 pb-3 text-[11px] leading-relaxed text-muted">
+                  Yes — sections, bullets, deliverables, and email drafts remain completely editable before exporting or sending.
+                </p>
+              </AccordionMorph>
+            </div>
           </aside>
         </div>
       )}
@@ -787,17 +870,37 @@ export function Workspace() {
         <div className="fade-in space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="eyebrow">Step 02 · Clarify</p>
-              <h2 className="mt-1.5 text-2xl text-ink">What do we actually know?</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="eyebrow">Step 02 · Clarify</p>
+                {justAnalyzed && (
+                  <span className="chip chip-ok !py-0.5 !text-[10px]">
+                    Brief generated
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1.5 text-2xl text-ink">
+                <KineticHeading as="span" text="What do we actually know?" triggerOnView={false} />
+              </h2>
             </div>
             <p className="max-w-sm text-[11px] leading-relaxed text-muted">
               Three honest buckets. Select any card to highlight the exact phrase it came from.
             </p>
           </div>
+          <RequestToBriefSequence
+            analysis={analysis}
+            deliverablesCount={deliverables.length}
+            sectionsCount={sections.length}
+            questionsCount={questions.length}
+            deliverables={deliverables}
+            sections={sections}
+            justAnalyzed={justAnalyzed}
+            onNavigateStep={(targetStep) => setStep(targetStep)}
+          />
           <ClarifyView
             projectTitle={title || defaultBriefTitle(analysis)}
             analysis={analysis}
             activeId={activeId}
+            justAnalyzed={justAnalyzed}
             onActiveChange={setActiveId}
             onUpdateConfirmed={updateConfirmed}
             onRemoveConfirmed={(id) =>
@@ -857,7 +960,9 @@ export function Workspace() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="eyebrow">Step 03 · Prepare</p>
-              <h2 className="mt-1.5 text-2xl text-ink">Turn understanding into a document.</h2>
+              <h2 className="mt-1.5 text-2xl text-ink">
+                <KineticHeading as="span" text="Turn understanding into a document." triggerOnView={false} />
+              </h2>
             </div>
             <p className="max-w-sm text-[11px] leading-relaxed text-muted">
               Edit freely. Green points came from the client; anything you add is labelled. Generated brief is never
@@ -881,6 +986,7 @@ export function Workspace() {
             updatedAt={updatedAt}
             saving={saving}
             analysis={analysis}
+            animateTyping={justAnalyzed}
             onMergeChangeRequest={(changeText) => handleApplyReply(changeText)}
           />
           <div className="flex flex-wrap justify-between gap-2">
@@ -941,6 +1047,22 @@ export function Workspace() {
           }}
         />
       )}
+
+      <ConfirmDeleteModal
+        open={confirmClearOpen}
+        onClose={() => setConfirmClearOpen(false)}
+        onConfirm={() => {
+          setDraftText('');
+          setConfirmClearOpen(false);
+          notify('Request draft cleared.');
+        }}
+        title="Clear client request draft?"
+        description="This clears the text currently typed or pasted into Step 1."
+        itemName={draftText.trim() ? `${draftText.trim().slice(0, 60)}${draftText.trim().length > 60 ? '…' : ''}` : 'Current request draft'}
+        consequence="Any unsaved wording in the request editor will be cleared."
+        confirmLabel="Clear draft"
+        cancelLabel="Keep text"
+      />
     </div>
   );
 }

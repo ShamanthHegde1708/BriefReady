@@ -1,9 +1,12 @@
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { radialNavigate } from '../../lib/motion';
+import { TextScramble } from '../MotionPrimitives';
 import { cursorCardProps } from './cursorMotion';
 
-export function Closing() {
+export function Closing({ sectionActive = true, onRestartPath }: { sectionActive?: boolean; onRestartPath?: () => void }) {
+  const navigate = useNavigate();
   return (
     <section id="about" className="relative overflow-hidden">
       <div className="relative mx-auto max-w-[78rem] px-5 py-12 sm:px-8 lg:py-4">
@@ -14,30 +17,60 @@ export function Closing() {
           >
             <p className="landing-text eyebrow">The principle</p>
             <h2 className="landing-text landing-text-d1 mt-4 max-w-3xl text-[2.25rem] leading-[1.1] text-ink sm:text-[3rem] lg:mt-2.5 lg:text-[2.75rem]">
-              Clarity isn&apos;t an extra step.
+              <TextScramble as="span" text="Clarity isn't an extra step." active={sectionActive} durationMs={540} />
               <br />
-              <span className="italic text-accent-strong">It&apos;s where good work begins.</span>
+              <span className="text-mask-reveal pr-1 italic">
+                <TextScramble
+                  as="span"
+                  text="It's where good work begins."
+                  active={sectionActive}
+                  delayMs={160}
+                  durationMs={560}
+                  inheritColor
+                />
+              </span>
             </h2>
             <p className="landing-text landing-text-d2 mt-6 max-w-xl text-[0.9375rem] leading-relaxed text-muted lg:mt-3.5">
               BriefReady doesn&apos;t guess what your client wants. It helps you ask the right questions — so
               the brief, the timeline, and the relationship all start from the same page.
             </p>
-            <div className="landing-text landing-text-d2 mt-8 flex flex-col gap-3 sm:flex-row lg:mt-5">
-              <Link to="/register" className="btn btn-primary btn-lg">
+            <div className="landing-text landing-text-d2 mt-8 flex flex-col gap-3 sm:flex-row sm:items-center lg:mt-5">
+              <Link
+                to="/register"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  radialNavigate(navigate, '/register', e);
+                }}
+                className="btn btn-primary btn-lg"
+              >
                 Start With Clarity
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link to="/workspace?demo=1" className="btn btn-secondary btn-lg">
+              <Link
+                to="/workspace?demo=1"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  radialNavigate(navigate, '/workspace?demo=1', e);
+                }}
+                className="btn btn-secondary btn-lg"
+              >
                 Explore the demo
               </Link>
+              {onRestartPath && (
+                <button type="button" onClick={onRestartPath} className="btn btn-ghost btn-sm">
+                  <ArrowLeft className="h-3.5 w-3.5" /> Revisit journey
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="lg:col-span-4">
+          <div className="parallax-scroll-card lg:col-span-4" data-clip-reveal="polygon" data-revealed="false" style={{ '--reveal-delay': 1, '--px-x': '8px' } as CSSProperties}>
             <div
               {...cursorCardProps}
               style={{ '--drift-x': '6px', '--drift-y': '4px' } as CSSProperties}
-              className="cursor-card rounded-[22px] border border-line bg-surface p-6 hover:border-[color:var(--accent-line)] lg:p-5"
+              className="parallax-layer-fg gradient-border press-card cursor-card rounded-[22px] p-6 lg:p-5"
             >
               <div className="landing-text flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-accent" />

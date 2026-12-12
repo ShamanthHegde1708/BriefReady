@@ -32,8 +32,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
+    const fallbackError =
+      response.status >= 500
+        ? 'Could not reach the BriefReady server right now. Make sure the backend is running and try again.'
+        : 'That request could not be completed.';
     throw new ApiError(
-      typeof data.error === 'string' ? data.error : 'That request could not be completed.',
+      typeof data.error === 'string' && data.error.trim() ? data.error : fallbackError,
       response.status,
       data,
     );

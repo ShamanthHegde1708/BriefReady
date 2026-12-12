@@ -1,9 +1,12 @@
-import { Check, Contact, Copy, Download, FileText, Github, Globe, Linkedin, Mail, Phone } from 'lucide-react';
+import { Check, Contact, Copy, Download, Expand, FileText, Github, Globe, Linkedin, Mail, Phone, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Wordmark } from './Brand';
+import { MorphIcon } from './MotionPrimitives';
 import { ProfileAvatar } from './ui';
 import type { AuthUser } from '../lib/auth';
+import { runWithViewTransition } from '../lib/motion';
 import { useToast } from '../lib/toast';
 import {
   buildSinglePageImagePdf,
@@ -276,6 +279,18 @@ export function BusinessCard({ user }: { user: AuthUser | BusinessCardData }) {
   const { notify } = useToast();
   const [copied, setCopied] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        runWithViewTransition(() => setExpanded(false));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [expanded]);
 
   const card: BusinessCardData = {
     name: user.name || 'BriefReady User',
@@ -372,98 +387,162 @@ export function BusinessCard({ user }: { user: AuthUser | BusinessCardData }) {
     }
   };
 
-  return (
-    <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-2xl border border-line bg-surface2 p-4">
-        <div
-          className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full opacity-55 blur-2xl"
-          style={{ background: 'var(--accent-tint)' }}
-          aria-hidden="true"
-        />
+  const renderCardFace = (fullPresentation: boolean) => (
+    <div
+      style={{
+        viewTransitionName:
+          (fullPresentation && expanded) || (!fullPresentation && !expanded)
+            ? 'business-card-morph'
+            : undefined,
+      }}
+      className={`relative overflow-hidden rounded-2xl border border-[color:var(--alpha-border)] bg-surface2 transition-shadow ${
+        fullPresentation ? 'p-6 sm:p-8 shadow-2xl' : 'p-4'
+      }`}
+    >
+      <div
+        className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full opacity-55 blur-2xl"
+        style={{ background: 'var(--accent-tint)' }}
+        aria-hidden="true"
+      />
 
-        <div className="relative flex items-center justify-between gap-3">
-          <Wordmark className="h-6" />
+      <div className="relative flex items-center justify-between gap-3">
+        <Wordmark className={fullPresentation ? 'h-7' : 'h-6'} />
+        <div className="flex items-center gap-1.5">
           <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
             Business card
           </span>
-        </div>
-
-        <div className="relative mt-4 flex items-center gap-3.5">
-          <ProfileAvatar name={card.name} size="lg" bordered />
-          <div className="min-w-0">
-            <p className="truncate font-heading text-base font-semibold text-ink">{card.name}</p>
-            <p className="truncate text-[11px] text-muted">Less guessing. Better beginnings.</p>
-          </div>
-        </div>
-
-        <div className="relative mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-3">
-          <dl className="grid min-w-0 flex-1 gap-2 text-xs">
-            <div className="flex items-center gap-2 text-ink">
-              <Mail className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-              <span className="truncate">{card.email}</span>
-            </div>
-            {card.phone && (
-              <div className="flex items-center gap-2 text-ink">
-                <Phone className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-                <span className="truncate">{card.phone}</span>
-              </div>
-            )}
-            {safePortfolioHref && (
-              <div className="flex items-center gap-2 text-ink">
-                <Globe className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-                <a
-                  href={safePortfolioHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={safePortfolioHref}
-                  className="truncate hover:text-accent-strong hover:underline"
-                >
-                  {card.portfolioName ? `${card.portfolioName} (${shortLinkLabel(safePortfolioHref)})` : shortLinkLabel(safePortfolioHref)}
-                </a>
-              </div>
-            )}
-            {safeGithubUrl && (
-              <div className="flex items-center gap-2 text-ink">
-                <Github className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-                <a
-                  href={safeGithubUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="truncate hover:text-accent-strong hover:underline"
-                >
-                  {shortLinkLabel(safeGithubUrl)}
-                </a>
-              </div>
-            )}
-            {safeLinkedinUrl && (
-              <div className="flex items-center gap-2 text-ink">
-                <Linkedin className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-                <a
-                  href={safeLinkedinUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="truncate hover:text-accent-strong hover:underline"
-                >
-                  {shortLinkLabel(safeLinkedinUrl)}
-                </a>
-              </div>
-            )}
-          </dl>
-
-          {safePortfolioHref && qrDataUrl && (
-            <div className="flex shrink-0 flex-col items-center rounded-xl border border-line bg-white p-1.5 shadow-sm">
-              <img
-                src={qrDataUrl}
-                alt={`QR code for ${card.portfolioName || shortLinkLabel(safePortfolioHref)}`}
-                className="h-16 w-16 rounded-md"
-              />
-              <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-zinc-600">
-                Scan portfolio
-              </span>
-            </div>
+          {!fullPresentation ? (
+            <button
+              type="button"
+              onClick={() => runWithViewTransition(() => setExpanded(true))}
+              aria-label="Expand business card preview"
+              title="Open full card presentation"
+              className="rounded-full border border-line bg-surface p-1 text-muted transition-colors hover:border-[color:var(--accent-line)] hover:text-ink"
+            >
+              <Expand className="h-3 w-3" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => runWithViewTransition(() => setExpanded(false))}
+              aria-label="Close expanded business card"
+              className="rounded-full border border-line bg-surface p-1.5 text-muted transition-colors hover:border-[color:var(--accent-line)] hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           )}
         </div>
       </div>
+
+      <div className={`relative mt-4 flex items-center gap-3.5 ${fullPresentation ? 'sm:mt-6 sm:gap-5' : ''}`}>
+        <ProfileAvatar name={card.name} size="lg" bordered />
+        <div className="min-w-0">
+          <p className={`truncate font-heading font-semibold text-ink ${fullPresentation ? 'text-xl sm:text-2xl' : 'text-base'}`}>
+            {card.name}
+          </p>
+          <p className={`truncate text-muted ${fullPresentation ? 'text-xs sm:text-sm' : 'text-[11px]'}`}>
+            Less guessing. Better beginnings.
+          </p>
+        </div>
+      </div>
+
+      <div className={`relative mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-3 ${fullPresentation ? 'sm:mt-6 sm:pt-5' : ''}`}>
+        <dl className={`grid min-w-0 flex-1 gap-2 ${fullPresentation ? 'text-sm' : 'text-xs'}`}>
+          <div className="flex items-center gap-2 text-ink">
+            <Mail className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+            <span className="truncate">{card.email}</span>
+          </div>
+          {card.phone && (
+            <div className="flex items-center gap-2 text-ink">
+              <Phone className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              <span className="truncate">{card.phone}</span>
+            </div>
+          )}
+          {safePortfolioHref && (
+            <div className="flex items-center gap-2 text-ink">
+              <Globe className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              <a
+                href={safePortfolioHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={safePortfolioHref}
+                className="truncate hover:text-accent-strong hover:underline"
+              >
+                {card.portfolioName ? `${card.portfolioName} (${shortLinkLabel(safePortfolioHref)})` : shortLinkLabel(safePortfolioHref)}
+              </a>
+            </div>
+          )}
+          {safeGithubUrl && (
+            <div className="flex items-center gap-2 text-ink">
+              <Github className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              <a
+                href={safeGithubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="truncate hover:text-accent-strong hover:underline"
+              >
+                {shortLinkLabel(safeGithubUrl)}
+              </a>
+            </div>
+          )}
+          {safeLinkedinUrl && (
+            <div className="flex items-center gap-2 text-ink">
+              <Linkedin className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              <a
+                href={safeLinkedinUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="truncate hover:text-accent-strong hover:underline"
+              >
+                {shortLinkLabel(safeLinkedinUrl)}
+              </a>
+            </div>
+          )}
+        </dl>
+
+        {safePortfolioHref && qrDataUrl && (
+          <div className="flex shrink-0 flex-col items-center rounded-xl border border-line bg-white p-1.5 shadow-sm">
+            <img
+              src={qrDataUrl}
+              alt={`QR code for ${card.portfolioName || shortLinkLabel(safePortfolioHref)}`}
+              className={`${fullPresentation ? 'h-24 w-24' : 'h-16 w-16'} rounded-md`}
+            />
+            <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-zinc-600">
+              Scan portfolio
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const fullModal =
+    expanded && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Full business card presentation"
+            className="fixed inset-0 z-[75] flex items-center justify-center bg-[rgba(18,16,28,0.58)] p-4 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              aria-label="Close card presentation backdrop"
+              onClick={() => runWithViewTransition(() => setExpanded(false))}
+              className="absolute inset-0 cursor-default"
+            />
+            <div className="relative z-10 w-full max-w-2xl space-y-3">
+              {renderCardFace(true)}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
+  return (
+    <div className="space-y-3">
+      {renderCardFace(false)}
+      {fullModal}
 
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={handleDownloadPng} className="btn btn-primary btn-sm">
@@ -476,7 +555,11 @@ export function BusinessCard({ user }: { user: AuthUser | BusinessCardData }) {
           <Contact className="h-3.5 w-3.5" /> Save .vcf contact
         </button>
         <button type="button" onClick={handleCopyCard} className="btn btn-secondary btn-sm">
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          <MorphIcon
+            active={copied}
+            inactive={<Copy className="h-3.5 w-3.5" />}
+            activeIcon={<Check className="h-3.5 w-3.5 text-ok" />}
+          />
           {copied ? 'Copied' : 'Copy details'}
         </button>
       </div>

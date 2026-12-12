@@ -1,10 +1,11 @@
 import type { PointerEvent } from 'react';
+import { shouldSimplifyMotion } from '../../lib/motion';
 
 export function shouldAnimateCursor(): boolean {
   if (typeof window === 'undefined') return false;
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  if (shouldSimplifyMotion()) return false;
   const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  return !reducedMotion && !coarsePointer;
+  return !coarsePointer;
 }
 
 export function handleCardPointerMove(e: PointerEvent<HTMLElement>) {

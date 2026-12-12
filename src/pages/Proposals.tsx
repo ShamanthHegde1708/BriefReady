@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Download, FileCheck2, Mail } from 'lucide-react';
+import { Check, Copy, Download, FileCheck2, FileSignature, Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { EmailComposer } from '../components/EmailComposer';
-import { EmptyState, PageHeading } from '../components/ui';
+import { KineticHeading } from '../components/MotionPrimitives';
+import { DropdownSelect, EmptyState, PageHeading } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { loadDemoBrief, type BriefRecord } from '../lib/records';
@@ -106,21 +107,23 @@ export function Proposals() {
         description="Generate a structured proposal directly from verified requirements, deliverables, and open sign-off items."
         action={
           briefs.length > 0 && (
-            <label className="flex items-center gap-2 text-xs text-muted">
+            <div className="flex items-center gap-2 text-xs text-muted">
               <span>Project</span>
-              <select
+              <DropdownSelect
                 value={selectedId}
-                onChange={(e) => setSelectedId(e.target.value)}
-                aria-label="Select project for proposal"
-                className="input !w-auto !py-1.5 text-xs"
-              >
-                {briefs.map((brief) => (
-                  <option key={brief.id} value={brief.id}>
-                    {brief.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setSelectedId}
+                ariaLabel="Select project for proposal"
+                size="sm"
+                autoWidth
+                align="right"
+                menuMinWidth={240}
+                options={briefs.map((brief) => ({
+                  value: brief.id,
+                  label: brief.title,
+                  badge: `${brief.deliverables.length} deliverables`,
+                }))}
+              />
+            </div>
           )
         }
       />
@@ -144,7 +147,14 @@ export function Proposals() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface2/60 px-5 py-4">
               <div>
                 <p className="eyebrow !text-[10px]">Proposal preview</p>
-                <h2 className="mt-1 text-lg font-medium text-ink">{activeBrief.title}</h2>
+                <h2 className="mt-1 text-lg font-medium text-ink">
+                  <KineticHeading
+                    as="span"
+                    text={activeBrief.title}
+                    triggerOnView={false}
+                    visitKey={`/proposals::${activeBrief.id}::${activeBrief.title}`}
+                  />
+                </h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={copyProposal} className="btn btn-secondary btn-sm">
@@ -155,9 +165,17 @@ export function Proposals() {
                   <Download className="h-3.5 w-3.5" /> Export
                 </button>
                 {user && (
-                  <button type="button" onClick={() => setComposerOpen(true)} className="btn btn-primary btn-sm">
-                    <Mail className="h-3.5 w-3.5" /> Send to client
-                  </button>
+                  <>
+                    <Link
+                      to={`/approvals?brief=${activeBrief.id}&kind=quotation`}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <FileSignature className="h-3.5 w-3.5" /> Request Sign-Off
+                    </Link>
+                    <button type="button" onClick={() => setComposerOpen(true)} className="btn btn-primary btn-sm">
+                      <Mail className="h-3.5 w-3.5" /> Send to client
+                    </button>
+                  </>
                 )}
               </div>
             </div>

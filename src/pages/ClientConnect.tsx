@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  BellRing,
   Check,
   Copy,
   Mail,
@@ -14,14 +15,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmailComposer } from '../components/EmailComposer';
 import { EmailDeliverySetup } from '../components/EmailDeliverySetup';
-import { EmptyState, PageHeading } from '../components/ui';
+import { AutoRemindersPanel } from '../components/workspace/AutoRemindersPanel';
+import { ConfirmDeleteModal, DropdownSelect, EmptyState, PageHeading } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { EMAIL_STATUS, formatDate, relativeTime } from '../lib/format';
 import type { BriefRecord, EmailRecord, EmailStatus } from '../lib/records';
 import { useToast } from '../lib/toast';
 
-type Tab = 'all' | 'draft' | 'sent';
+type Tab = 'all' | 'draft' | 'sent' | 'reminders';
 
 export function ClientConnect() {
   const { user } = useAuth();
@@ -31,11 +33,14 @@ export function ClientConnect() {
   const [emails, setEmails] = useState<EmailRecord[]>([]);
   const [briefs, setBriefs] = useState<BriefRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Tab>('all');
+  const [tab, setTab] = useState<Tab>(() => (params.get('tab') === 'reminders' ? 'reminders' : 'all'));
+  const [dueReminderCount, setDueReminderCount] = useState(0);
   const [search, setSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState('all');
   const [active, setActive] = useState<EmailRecord | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<EmailRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [status, setStatus] = useState<EmailStatus | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
 
@@ -89,14 +94,22 @@ export function ClientConnect() {
 
   const activeBrief = active?.briefId ? briefs.find((brief) => brief.id === active.briefId) ?? null : null;
 
-  const removeDraft = async (email: EmailRecord) => {
-    if (!window.confirm('Delete this draft? This cannot be undone.')) return;
+  const removeDraft = (email: EmailRecord) => {
+    setDeleteTarget(email);
+  };
+
+  const confirmDeleteDraft = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api(`/emails/${email.id}`, { method: 'DELETE' });
-      setEmails((prev) => prev.filter((item) => item.id !== email.id));
+      await api(`/emails/${deleteTarget.id}`, { method: 'DELETE' });
+      setEmails((prev) => prev.filter((item) => item.id !== deleteTarget.id));
       notify('Draft deleted.');
+      setDeleteTarget(null);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not delete the draft.', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -194,12 +207,13 @@ export function ClientConnect() {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-full border border-line bg-surface2 p-1">
+        <div className="inline-flex flex-wrap rounded-full border border-line bg-surface2 p-1">
           {(
             [
               ['all', `All ${counts.all}`],
               ['draft', `Drafts ${counts.draft}`],
               ['sent', `Sent ${counts.sent}`],
+              ['reminders', dueReminderCount > 0 ? `Auto-Reminders (${dueReminderCount})` : 'Auto-Reminders'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -207,42 +221,55 @@ export function ClientConnect() {
               type="button"
               onClick={() => setTab(id)}
               aria-pressed={tab === id}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                 tab === id ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(36,35,43,0.08)]' : 'text-muted hover:text-ink'
               }`}
             >
+              {id === 'reminders' && <BellRing className="h-3 w-3" />}
               {label}
             </button>
           ))}
         </div>
 
-        <div className="relative min-w-[10rem] flex-1 sm:max-w-[16rem]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search communications…"
-            aria-label="Search communications"
-            className="input !py-2 !pl-8 text-xs"
-          />
-        </div>
+        {tab !== 'reminders' && (
+          <>
+            <div className="relative min-w-[10rem] flex-1 sm:max-w-[16rem]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search communications…"
+                aria-label="Search communications"
+                className="input !py-2 !pl-8 text-xs"
+              />
+            </div>
 
-        <select
-          value={projectFilter}
-          onChange={(event) => setProjectFilter(event.target.value)}
-          aria-label="Filter by project"
-          className="select !w-auto !py-2 text-xs"
-        >
-          <option value="all">All projects</option>
-          {projects.map((project) => (
-            <option key={project} value={project}>
-              {project}
-            </option>
-          ))}
-        </select>
+            <DropdownSelect
+              value={projectFilter}
+              onChange={setProjectFilter}
+              ariaLabel="Filter by project"
+              size="sm"
+              autoWidth
+              align="right"
+              menuMinWidth={220}
+              options={[
+                { value: 'all', label: 'All projects', badge: `${emails.length}` },
+                ...projects.map((project) => ({
+                  value: project,
+                  label: project,
+                })),
+              ]}
+            />
+          </>
+        )}
       </div>
 
-      {loading ? (
+      {tab === 'reminders' ? (
+        <AutoRemindersPanel
+          emailConfigured={Boolean(status?.configured)}
+          onCountChange={setDueReminderCount}
+        />
+      ) : loading ? (
         <div className="space-y-2">
           {[0, 1, 2].map((item) => (
             <div key={item} className="skeleton h-20 rounded-2xl" />
@@ -353,6 +380,19 @@ export function ClientConnect() {
           }}
         />
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteDraft}
+        title="Delete email draft?"
+        description="This permanently deletes the saved draft from Client Connect."
+        itemName={deleteTarget?.subject}
+        consequence="The draft copy and unsent client message will be removed permanently. This cannot be undone."
+        confirmLabel="Delete draft"
+        cancelLabel="Keep draft"
+        busy={deleting}
+      />
     </div>
   );
 }

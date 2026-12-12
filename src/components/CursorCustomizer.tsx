@@ -1,13 +1,15 @@
-import { Check, ChevronDown, MousePointer2, PenTool, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { MousePointer2, PenTool, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CURSOR_COLORS,
   CURSOR_SIZES,
   CURSOR_STYLES,
   useAppearance,
+  type CursorColorId,
   type CursorStyleId,
 } from '../lib/appearance';
 import { CrosshairGlyph, PenGlyph, PencilGlyph, QuillGlyph } from './CustomCursor';
+import { DropdownSelect, type DropdownOption } from './DropdownSelect';
 
 function StylePreview({ id }: { id: CursorStyleId }) {
   if (id === 'pen') return <PenGlyph className="h-5 w-5" />;
@@ -43,35 +45,33 @@ function StylePreview({ id }: { id: CursorStyleId }) {
 
 export function CursorControls() {
   const { appearance, setAppearance } = useAppearance();
-  const [styleMenuOpen, setStyleMenuOpen] = useState(false);
-  const [colorMenuOpen, setColorMenuOpen] = useState(false);
-  const styleRef = useRef<HTMLDivElement | null>(null);
-  const colorRef = useRef<HTMLDivElement | null>(null);
-
   const isSystem = appearance.cursorStyle === 'system';
-  const activeStyle = CURSOR_STYLES.find((s) => s.id === appearance.cursorStyle) ?? CURSOR_STYLES[0];
-  const activeColor = CURSOR_COLORS.find((c) => c.id === appearance.cursorColor) ?? CURSOR_COLORS[0];
 
-  useEffect(() => {
-    if (!styleMenuOpen && !colorMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (styleRef.current && !styleRef.current.contains(target)) setStyleMenuOpen(false);
-      if (colorRef.current && !colorRef.current.contains(target)) setColorMenuOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setStyleMenuOpen(false);
-        setColorMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [styleMenuOpen, colorMenuOpen]);
+  const styleOptions = useMemo<DropdownOption<CursorStyleId>[]>(
+    () =>
+      CURSOR_STYLES.map((item) => ({
+        value: item.id,
+        label: item.label,
+        description: item.note,
+        preview: <StylePreview id={item.id} />,
+      })),
+    [],
+  );
+
+  const colorOptions = useMemo<DropdownOption<CursorColorId>[]>(
+    () =>
+      CURSOR_COLORS.map((color) => ({
+        value: color.id,
+        label: color.label,
+        preview: (
+          <span
+            className="h-3.5 w-3.5 rounded-full border border-black/15"
+            style={{ background: color.swatch }}
+          />
+        ),
+      })),
+    [],
+  );
 
   const toggles: {
     key: 'cursorRing' | 'cursorRipple' | 'cursorTilt';
@@ -84,128 +84,31 @@ export function CursorControls() {
 
   return (
     <div className="space-y-3.5">
-      {/* Cursor style dropdown */}
-      <div ref={styleRef} className="relative">
-        <span className="block text-xs font-medium text-muted">Cursor style</span>
-        <button
-          type="button"
-          onClick={() => {
-            setColorMenuOpen(false);
-            setStyleMenuOpen((prev) => !prev);
-          }}
-          aria-expanded={styleMenuOpen}
-          aria-haspopup="listbox"
-          className="mt-1.5 flex w-full items-center gap-2.5 rounded-xl border border-linestrong bg-surface px-3 py-2 text-left transition-colors hover:border-accent-line"
-        >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface2/80">
-            <StylePreview id={activeStyle.id} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-medium text-ink">{activeStyle.label}</span>
-            <span className="block text-[10px] text-faint">{activeStyle.note}</span>
-          </span>
-          <ChevronDown
-            className={`h-4 w-4 shrink-0 text-muted transition-transform duration-200 ${styleMenuOpen ? 'rotate-180' : ''}`}
-          />
-        </button>
-
-        {styleMenuOpen && (
-          <ul
-            role="listbox"
-            aria-label="Cursor style options"
-            className="pop-in absolute inset-x-0 top-full z-30 mt-1.5 max-h-64 space-y-0.5 overflow-y-auto rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_40px_-14px_rgba(24,18,40,0.32)]"
-          >
-            {CURSOR_STYLES.map((item) => {
-              const active = appearance.cursorStyle === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onClick={() => {
-                      setAppearance({ cursorStyle: item.id });
-                      setStyleMenuOpen(false);
-                    }}
-                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                      active ? 'bg-accent-tint text-ink' : 'text-muted hover:bg-surface2/70 hover:text-ink'
-                    }`}
-                  >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface2/80">
-                      <StylePreview id={item.id} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-medium leading-tight text-ink">{item.label}</span>
-                      <span className="block text-[10px] leading-tight text-faint">{item.note}</span>
-                    </span>
-                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-accent-strong" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      <div>
+        <span className="mb-1.5 block text-xs font-medium text-muted">Cursor style</span>
+        <DropdownSelect
+          ariaLabel="Cursor style options"
+          value={appearance.cursorStyle}
+          options={styleOptions}
+          onChange={(next) => setAppearance({ cursorStyle: next })}
+          size="md"
+          searchable={false}
+        />
       </div>
 
       <div className={isSystem ? 'pointer-events-none opacity-45' : undefined}>
         <div className="space-y-3.5">
-          {/* Ink color dropdown */}
-          <div ref={colorRef} className="relative">
-            <span className="block text-xs font-medium text-muted">Ink color</span>
-            <button
-              type="button"
-              onClick={() => {
-                setStyleMenuOpen(false);
-                setColorMenuOpen((prev) => !prev);
-              }}
-              aria-expanded={colorMenuOpen}
-              aria-haspopup="listbox"
-              className="mt-1.5 flex w-full items-center gap-2 rounded-xl border border-linestrong bg-surface px-3 py-2 text-left transition-colors hover:border-accent-line"
-            >
-              <span
-                className="h-4 w-4 shrink-0 rounded-full border border-black/15"
-                style={{ background: activeColor.swatch }}
-              />
-              <span className="min-w-0 flex-1 text-xs font-medium text-ink">{activeColor.label}</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-200 ${colorMenuOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {colorMenuOpen && (
-              <ul
-                role="listbox"
-                aria-label="Cursor ink color options"
-                className="pop-in absolute inset-x-0 top-full z-30 mt-1.5 space-y-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_40px_-14px_rgba(24,18,40,0.32)]"
-              >
-                {CURSOR_COLORS.map((color) => {
-                  const active = appearance.cursorColor === color.id;
-                  return (
-                    <li key={color.id}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => {
-                          setAppearance({ cursorColor: color.id });
-                          setColorMenuOpen(false);
-                        }}
-                        className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
-                          active ? 'bg-accent-tint text-ink' : 'text-muted hover:bg-surface2/70 hover:text-ink'
-                        }`}
-                      >
-                        <span
-                          className="h-4 w-4 shrink-0 rounded-full border border-black/15"
-                          style={{ background: color.swatch }}
-                        />
-                        <span className="flex-1 text-xs font-medium text-ink">{color.label}</span>
-                        {active && <Check className="h-3.5 w-3.5 shrink-0 text-accent-strong" />}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-muted">Ink color</span>
+            <DropdownSelect
+              ariaLabel="Cursor ink color options"
+              value={appearance.cursorColor}
+              options={colorOptions}
+              onChange={(next) => setAppearance({ cursorColor: next })}
+              disabled={isSystem}
+              size="sm"
+              searchable={false}
+            />
           </div>
 
           {/* Size selector */}
@@ -265,12 +168,17 @@ export function CursorCustomizerButton() {
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-dropdown-portal="true"]')) return;
+      if (wrapRef.current && !wrapRef.current.contains(target)) {
         setOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        if (document.querySelector('[data-dropdown-portal="true"]')) return;
+        setOpen(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

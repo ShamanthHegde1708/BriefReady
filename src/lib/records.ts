@@ -118,3 +118,210 @@ export function saveDemoBrief(brief: BriefRecord): void {
     /* ignore quota errors */
   }
 }
+
+export interface ReminderSettings {
+  autoRemindEnabled: boolean;
+  cadenceDays: number;
+  remindApprovals: boolean;
+  remindQuestions: boolean;
+  remindOverdue: boolean;
+  lastSweepAt: string | null;
+}
+
+export interface ReminderRecord {
+  id: string;
+  briefId: string | null;
+  projectTitle: string;
+  kind: 'pending_approval' | 'unanswered_questions' | 'overdue_feedback';
+  targetRefId: string;
+  clientName: string;
+  clientEmail: string;
+  summary: string;
+  openCount: number;
+  dueAt: string;
+  status: 'pending' | 'overdue' | 'sent' | 'dismissed';
+  autoSend: boolean;
+  sentCount: number;
+  lastSentAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TimelineTaskRecord {
+  id: string;
+  title: string;
+  owner: 'Developer' | 'Client';
+  dueDate: string;
+  completed: boolean;
+  estimatedHours: number;
+  reminderMinutes: number;
+}
+
+export interface TimelinePhaseRecord {
+  id: string;
+  number: string;
+  title: string;
+  milestoneTitle: string;
+  targetDate: string;
+  summary: string;
+  tasks: TimelineTaskRecord[];
+}
+
+export interface ProjectTimelineRecord {
+  id: string;
+  briefId: string | null;
+  projectTitle: string;
+  startDate: string;
+  targetLaunchDate: string;
+  phases: TimelinePhaseRecord[];
+  googleSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CalendarStatusView {
+  googleOAuthConfigured: boolean;
+  connectedEmail: string | null;
+  feedUrl: string | null;
+}
+
+export interface ApprovalEventRecord {
+  id: string;
+  type: 'created' | 'shared' | 'viewed' | 'approved' | 'changes_requested';
+  actor: string;
+  timestamp: string;
+  version: string;
+  note: string;
+}
+
+export interface ApprovalRecordView {
+  id: string;
+  briefId: string | null;
+  projectTitle: string;
+  kind: 'brief' | 'quotation' | 'scope_change';
+  version: string;
+  title: string;
+  summary: string;
+  quotationAmount: string;
+  items: string[];
+  snapshotHash: string;
+  shareUrl: string;
+  status: 'pending' | 'approved' | 'changes_requested';
+  clientName: string;
+  clientEmail: string;
+  acknowledgementText: string;
+  signedByName: string | null;
+  signedByEmail: string | null;
+  signedAt: string | null;
+  clientComment: string | null;
+  events: ApprovalEventRecord[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicApprovalView {
+  projectTitle: string;
+  kind: 'brief' | 'quotation' | 'scope_change';
+  version: string;
+  title: string;
+  summary: string;
+  quotationAmount: string;
+  items: string[];
+  snapshotHash: string;
+  status: 'pending' | 'approved' | 'changes_requested';
+  clientName: string;
+  acknowledgementText: string;
+  signedByName: string | null;
+  signedAt: string | null;
+  clientComment: string | null;
+  events: ApprovalEventRecord[];
+  developerName: string;
+  createdAt: string;
+}
+
+export type CourtroomEvidenceClass =
+  | 'Explicitly promised'
+  | 'Implied'
+  | 'Mentioned but unconfirmed'
+  | 'Out of scope'
+  | 'Contradictory'
+  | 'Insufficient evidence';
+
+export interface CourtroomEvidenceItem {
+  id: string;
+  label: string;
+  sourceType:
+    | 'original_request'
+    | 'project_brief'
+    | 'confirmed_requirement'
+    | 'clarification'
+    | 'scope_change'
+    | 'communication'
+    | 'approval'
+    | 'supporting_doc';
+  sourceTitle: string;
+  excerpt: string;
+  timestamp?: string;
+  classification: CourtroomEvidenceClass;
+  relevanceScore: number;
+}
+
+export interface CourtroomTurn {
+  id: string;
+  stage: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  stageTitle: string;
+  speakerRole: 'judge' | 'client_lawyer' | 'developer_lawyer';
+  speakerName: string;
+  headline: string;
+  statement: string;
+  citedEvidenceIds: string[];
+  questionPrompt?: string;
+  timestamp: string;
+}
+
+export type CourtroomVerdictOutcome =
+  | 'Developer fulfilled the agreed requirements.'
+  | "Client's claim is supported by the original agreement."
+  | 'The requirement was ambiguous and should have been clarified.'
+  | 'The feature was introduced after the agreed scope.'
+  | 'Insufficient evidence to reach a conclusion.';
+
+export interface CourtroomVerdict {
+  outcome: CourtroomVerdictOutcome;
+  summaryOfDispute: string;
+  clientStrongestArguments: string[];
+  developerStrongestArguments: string[];
+  supportingEvidenceClient: string[];
+  supportingEvidenceDeveloper: string[];
+  missingOrUnclearRequirements: string[];
+  contradictionsIdentified: string[];
+  finalAssessment: string;
+  confidenceLevel: 'High' | 'Medium' | 'Low';
+  confidencePercent: number;
+  confidenceReasoning: string;
+  recommendedResolution: string;
+  disclaimer: string;
+}
+
+export interface CourtroomCaseRecord {
+  id: string;
+  briefId: string | null;
+  projectTitle: string;
+  caseTitle: string;
+  clientName: string;
+  developerName: string;
+  disputedFeature: string;
+  claimSummary: string;
+  supportingDocs: Array<{ id: string; title: string; content: string; addedAt: string }>;
+  aiMode: 'openai' | 'gemini' | 'anthropic' | 'evidence-engine';
+  aiNotice: string;
+  status: 'in_session' | 'verdict_delivered';
+  currentStage: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  evidence: CourtroomEvidenceItem[];
+  turns: CourtroomTurn[];
+  benchAnswers: Array<{ question: string; answer: string; answeredAt: string }>;
+  verdict: CourtroomVerdict | null;
+  createdAt: string;
+  updatedAt: string;
+}

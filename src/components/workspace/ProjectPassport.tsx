@@ -1,6 +1,7 @@
 import { Download, FileText, Fingerprint } from 'lucide-react';
 import { useMemo } from 'react';
 import { detectRequirementDependencies } from '../../engine/dependencyDetector';
+import { RollingNumber } from '../MotionPrimitives';
 import { useToast } from '../../lib/toast';
 import type { AnalysisResult, RequirementDependency } from '../../types';
 import {
@@ -337,7 +338,7 @@ export function ProjectPassport({ projectTitle, analysis, dependencies }: Projec
         <div>
           <p className="text-xs text-muted">Confirmed</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-[color:var(--ok-ink)]">
-            {String(metrics.confirmed).padStart(2, '0')}
+            <RollingNumber value={metrics.confirmed} padZero={2} />
           </p>
         </div>
         <div>
@@ -347,12 +348,14 @@ export function ProjectPassport({ projectTitle, analysis, dependencies }: Projec
               metrics.unresolved > 0 ? 'text-[color:var(--warn-ink)]' : 'text-[color:var(--ok-ink)]'
             }`}
           >
-            {String(metrics.unresolved).padStart(2, '0')}
+            <RollingNumber value={metrics.unresolved} padZero={2} />
           </p>
         </div>
         <div>
           <p className="text-xs text-muted">Readiness</p>
-          <p className="mt-1 font-mono text-2xl font-semibold text-ink">{metrics.readiness}%</p>
+          <p className="mt-1 font-mono text-2xl font-semibold text-ink">
+            <RollingNumber value={metrics.readiness} suffix="%" />
+          </p>
         </div>
         <div>
           <p className="text-xs text-muted">Status</p>
