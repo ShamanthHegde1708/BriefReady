@@ -1,17 +1,19 @@
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, HelpCircle, Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { Wordmark } from './Brand';
 import { CursorCustomizerButton } from './CursorCustomizer';
-import { MorphIcon } from './MotionPrimitives';
 import { FocusModeToggle } from './FocusModeToggle';
+import { openHelpGuide } from './HelpGuideModal';
+import { MorphIcon } from './MotionPrimitives';
 import { ThemeToggle } from './ThemeToggle';
 
 const LINKS = [
   { href: '/#how-it-works', label: 'How It Works' },
   { href: '/#features', label: 'Features' },
   { href: '/#about', label: 'About' },
+  { href: '/whats-new', label: "What's New" },
 ];
 
 export function Navbar() {
@@ -51,6 +53,16 @@ export function Navbar() {
         <div className="ml-auto flex items-center gap-2.5">
           <div className="hidden items-center gap-2 sm:flex">
             <CursorCustomizerButton />
+            <button
+              type="button"
+              onClick={() => openHelpGuide()}
+              className="icon-btn"
+              aria-label="Help & setup guide"
+              title="Help, sign-in & 16-digit App Password guide"
+              data-testid="help-guide-button"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
             <FocusModeToggle compact />
             <ThemeToggle />
           </div>
@@ -132,8 +144,20 @@ export function Navbar() {
               </Link>
             )}
             <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
-              <span className="text-xs text-muted">Appearance</span>
+              <span className="text-xs text-muted">Appearance &amp; help</span>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    openHelpGuide();
+                  }}
+                  className="icon-btn h-8 w-8"
+                  aria-label="Help & setup guide"
+                  title="Help & guide"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                </button>
                 <FocusModeToggle compact />
                 <ThemeToggle />
               </div>

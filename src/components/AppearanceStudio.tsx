@@ -266,7 +266,7 @@ export function AppearanceControls({ showFocusToggle = true }: { showFocusToggle
       <section className="rounded-2xl border border-line bg-surface2/55 p-4">
         <h3 className="text-sm font-medium text-ink">Palette &amp; mode</h3>
         <p className="hint mt-0.5">Adjust light/dark mode and accent palette individually.</p>
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           {MODES.map((mode) => {
             const active = appearance.mode === mode.id;
             return (
@@ -281,7 +281,7 @@ export function AppearanceControls({ showFocusToggle = true }: { showFocusToggle
                     : 'border-line bg-surface text-muted hover:border-linestrong hover:text-ink'
                 }`}
               >
-                <span className="flex items-center justify-between gap-1">
+                <span className="flex items-center justify-between gap-1.5">
                   <span className="truncate">{mode.label}</span>
                   {active && <Check className="h-3.5 w-3.5 shrink-0" />}
                 </span>
@@ -290,7 +290,7 @@ export function AppearanceControls({ showFocusToggle = true }: { showFocusToggle
           })}
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 grid grid-cols-2 gap-2">
           {ACCENTS.map((accent) => {
             const active = appearance.accent === accent.id;
             return (
@@ -301,17 +301,20 @@ export function AppearanceControls({ showFocusToggle = true }: { showFocusToggle
                 aria-label={accent.label}
                 aria-pressed={active}
                 title={accent.label}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors ${
                   active
                     ? 'border-accent-line bg-accent-tint text-ink'
-                    : 'border-line bg-surface/75 text-muted hover:border-linestrong'
+                    : 'border-line bg-surface/80 text-muted hover:border-linestrong hover:text-ink'
                 }`}
               >
-                <span
-                  className="h-3 w-3 shrink-0 rounded-full border border-black/15"
-                  style={{ background: accent.swatch }}
-                />
-                {accent.label}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-full border border-black/15"
+                    style={{ background: accent.swatch }}
+                  />
+                  <span className="truncate">{accent.label}</span>
+                </span>
+                {active && <Check className="h-3.5 w-3.5 shrink-0 text-accent-strong" />}
               </button>
             );
           })}

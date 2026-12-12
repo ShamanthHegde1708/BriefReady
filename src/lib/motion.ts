@@ -81,6 +81,7 @@ const ROUTE_ORDER: Record<string, number> = {
   '/version-history': 8,
   '/profile': 9,
   '/settings': 10,
+  '/whats-new': 11,
 };
 
 export type RouteDirection = 'forward' | 'back' | 'neutral';

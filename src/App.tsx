@@ -4,6 +4,7 @@ import { AppShell } from './components/AppShell';
 import { CommandPalette } from './components/CommandPalette';
 import { CustomCursor } from './components/CustomCursor';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { HelpGuideModal } from './components/HelpGuideModal';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppearanceProvider } from './lib/appearance';
 import { AuthProvider } from './lib/auth';
@@ -27,6 +28,7 @@ import { ScopeChanges } from './pages/ScopeChanges';
 import { Settings } from './pages/Settings';
 import { Timeline } from './pages/Timeline';
 import { VersionHistory } from './pages/VersionHistory';
+import { WhatsNew } from './pages/WhatsNew';
 import { Workspace } from './pages/Workspace';
 
 function ScrollManager() {
@@ -64,6 +66,7 @@ const SHELL_PATHS = new Set([
   '/courtroom',
   '/profile',
   '/settings',
+  '/whats-new',
 ]);
 
 function AnimatedRoutes() {
@@ -113,6 +116,7 @@ function AnimatedRoutes() {
         <Route path="/courtroom" element={<Courtroom />} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+        <Route path="/whats-new" element={<WhatsNew />} />
         <Route path="/error" element={<ErrorPage kind="error" />} />
         <Route path="*" element={<ErrorPage kind="not-found" />} />
       </Routes>
@@ -134,6 +138,7 @@ export function App() {
           <ToastProvider>
             <CustomCursor />
             <CommandPalette />
+            <HelpGuideModal />
             <ErrorBoundary>
               <ScrollManager />
               <AnimatedRoutes />

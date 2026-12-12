@@ -8,6 +8,7 @@ import {
   FileText,
   Gavel,
   GitCompare,
+  HelpCircle,
   History,
   LayoutDashboard,
   Mail,
@@ -16,6 +17,7 @@ import {
   PanelTop,
   Search,
   Settings,
+  Sparkles,
   Sun,
   UserRound,
   X,
@@ -23,6 +25,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { openHelpGuide } from './HelpGuideModal';
 import { api } from '../lib/api';
 import { useAppearance } from '../lib/appearance';
 import { useAuth } from '../lib/auth';
@@ -194,6 +197,25 @@ export function CommandPalette() {
         keywords: 'business card qr profile avatar pdf vcf',
         icon: UserRound,
         run: () => go('/profile'),
+      },
+      {
+        id: 'whats-new',
+        label: "What's New & Version Changes",
+        group: 'Navigation',
+        keywords: 'changelog release version additions updates',
+        icon: Sparkles,
+        run: () => go('/whats-new'),
+      },
+      {
+        id: 'help-guide',
+        label: 'Help Guide: App, Login & Google App Password',
+        group: 'Preferences',
+        keywords: 'help walkthrough guide sign in 16 digit app password gmail',
+        icon: HelpCircle,
+        run: () => {
+          setOpen(false);
+          openHelpGuide('overview');
+        },
       },
       {
         id: 'settings',

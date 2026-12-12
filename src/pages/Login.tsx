@@ -1,8 +1,9 @@
-import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, HelpCircle, LockKeyhole, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../components/AuthLayout';
+import { openHelpGuide } from '../components/HelpGuideModal';
 import { Field, FormError, Spinner } from '../components/ui';
 import { useAuth } from '../lib/auth';
 
@@ -256,7 +257,7 @@ export function Login() {
         </form>
       )}
 
-      <div className="mt-6 rounded-xl border border-line bg-surface2 px-4 py-3">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface2 px-4 py-3">
         <p className="text-xs leading-relaxed text-muted">
           Just looking around?{' '}
           <Link to="/workspace?demo=1" className="font-medium text-ink underline decoration-[color:var(--accent-line)] underline-offset-2">
@@ -264,6 +265,13 @@ export function Login() {
           </Link>{' '}
           without an account.
         </p>
+        <button
+          type="button"
+          onClick={() => openHelpGuide('login')}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-strong hover:underline"
+        >
+          <HelpCircle className="h-3.5 w-3.5" /> Sign-in help
+        </button>
       </div>
     </AuthLayout>
   );

@@ -8,6 +8,7 @@ import {
   Files,
   Gavel,
   GitCompare,
+  HelpCircle,
   History,
   LayoutDashboard,
   LogIn,
@@ -19,6 +20,7 @@ import {
   PenTool,
   Search,
   Settings,
+  Sparkles,
   UserRound,
   X,
 } from 'lucide-react';
@@ -33,6 +35,7 @@ import { Wordmark } from './Brand';
 import { openCommandPalette } from './CommandPalette';
 import { MorphIcon } from './MotionPrimitives';
 import { FocusModeToggle } from './FocusModeToggle';
+import { openHelpGuide } from './HelpGuideModal';
 import { ThemeToggle } from './ThemeToggle';
 import { radialNavigate } from '../lib/motion';
 import { ProfileAvatar } from './ui';
@@ -57,6 +60,7 @@ const MORE_NAV: NavEntry[] = [
   { to: '/proposals', label: 'Proposals', note: 'Client-ready documents', icon: FileCheck2 },
   { to: '/version-history', label: 'Version History', note: 'Saved brief snapshots', icon: History },
   { to: '/client-connect', label: 'Client Connect', note: 'Emails & auto-reminders', icon: Mail },
+  { to: '/whats-new', label: "What's New", note: 'Versions & additions', icon: Sparkles },
 ];
 
 const ACCOUNT_NAV: NavEntry[] = [
@@ -238,6 +242,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         <FocusModeToggle showLabel className="w-full justify-start !rounded-[var(--r-control)] !border-transparent !bg-transparent hover:!bg-surface2/80" />
         <button
           type="button"
+          onClick={() => openHelpGuide()}
+          title="Help, sign-in & 16-digit App Password guide"
+          className={`flex w-full items-center gap-2 rounded-lg py-2 text-[11px] font-medium text-muted transition-colors hover:bg-surface2/80 hover:text-ink ${
+            compact ? 'justify-center px-0' : 'px-2.5'
+          }`}
+        >
+          <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+          {!compact && 'Help & guide'}
+        </button>
+        <button
+          type="button"
           onClick={toggleNavLayout}
           title="Move navigation to top bar"
           className={`flex w-full items-center gap-2 rounded-lg py-2 text-[11px] font-medium text-muted transition-colors hover:bg-surface2/80 hover:text-ink ${
@@ -285,7 +300,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-[color:var(--alpha-border)] bg-canvas/70 backdrop-blur-2xl transition-colors duration-300">
-          <div className="flex h-[4.25rem] w-full items-center gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex h-[4.25rem] w-full items-center gap-3 px-4 sm:px-6">
             {/* Far left: mobile trigger + Logo pinned to left edge */}
             <div className="flex shrink-0 items-center gap-2.5">
               <button
@@ -306,7 +321,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {!isSidebarLayout && (
               <nav
                 aria-label="Primary navigation"
-                className="hidden min-w-0 flex-1 items-center gap-0.5 lg:ml-8 lg:flex xl:ml-16 xl:gap-1.5"
+                className="hidden min-w-0 flex-1 items-center gap-0.5 lg:ml-3 lg:flex xl:ml-6 xl:gap-1"
               >
                 {PRIMARY_NAV.map((item) => {
                   const Icon = item.icon;
@@ -315,7 +330,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       key={item.to}
                       to={item.to}
                       className={({ isActive }) =>
-                        `group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.78rem] font-medium transition-colors duration-150 xl:px-3 xl:text-[0.8125rem] ${
+                        `group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.76rem] font-medium transition-colors duration-150 xl:px-2.5 xl:text-[0.8rem] ${
                           isActive
                             ? 'nav-pill-active text-accent-strong'
                             : 'border-transparent text-muted hover:border-[color:var(--alpha-border)] hover:bg-surface2/60 hover:text-ink'
@@ -339,7 +354,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     aria-haspopup="menu"
                     aria-label="More tools"
                     title={activeMoreItem ? `More · ${activeMoreItem.label}` : 'Delivery & additional tools'}
-                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.78rem] font-medium transition-colors duration-150 xl:gap-1.5 xl:px-3 xl:text-[0.8125rem] ${
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.76rem] font-medium transition-colors duration-150 xl:gap-1.5 xl:px-2.5 xl:text-[0.8rem] ${
                       activeMoreItem || moreOpen
                         ? 'nav-pill-active text-accent-strong'
                         : 'border-transparent text-muted hover:border-[color:var(--alpha-border)] hover:bg-surface2/60 hover:text-ink'
@@ -402,7 +417,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
 
             {/* Far right: Command Palette (Ctrl+K) + icon-only New brief + single Personalities & Cursor button + Move sidebar option + full-size ThemeToggle (no text) + Profile/Account */}
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={openCommandPalette}
@@ -461,6 +476,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     className="h-3.5 w-3.5"
                   />
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openHelpGuide()}
+                className="icon-btn"
+                aria-label="Help & setup guide"
+                title="Help, sign-in & 16-digit App Password guide"
+                data-testid="help-guide-button"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
               </button>
 
               <FocusModeToggle compact />
@@ -697,6 +723,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="space-y-2 border-t border-line p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      openHelpGuide();
+                    }}
+                    className="icon-btn h-8 w-8"
+                    aria-label="Help & setup guide"
+                    title="Help & guide"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                  </button>
                   <FocusModeToggle compact />
                   <ThemeToggle compact />
                 </div>

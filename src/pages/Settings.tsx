@@ -1,9 +1,11 @@
-import { ArrowRight, Eye, Mail, Palette, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, Eye, HelpCircle, Mail, Palette, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AppearanceControls, AppearancePreview } from '../components/AppearanceStudio';
 import { EmailDeliverySetup } from '../components/EmailDeliverySetup';
+import { openHelpGuide } from '../components/HelpGuideModal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PageHeading, ProfileAvatar } from '../components/ui';
+import { CURRENT_VERSION } from '../data/releases';
 import { useAppearance } from '../lib/appearance';
 import { useAuth } from '../lib/auth';
 
@@ -104,6 +106,33 @@ export function Settings() {
               <li>Client messages are analysed locally in your browser by the rule engine.</li>
               <li>API keys live only in server environment variables, never in the browser.</li>
             </ul>
+          </section>
+
+          <section className="interactive-card rounded-[22px] border border-line bg-surface p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-accent" />
+                <h2 className="text-sm font-medium text-ink">Version &amp; Help</h2>
+              </div>
+              <span className="rounded-full border border-[color:var(--accent-line)] bg-[color:var(--accent-tint)] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-accent-strong">
+                {CURRENT_VERSION}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              Review all recent additions and version changes, or open the step-by-step guide for signing in and Gmail App Passwords.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link to="/whats-new" className="btn btn-secondary btn-sm">
+                <Sparkles className="h-3.5 w-3.5" /> What&apos;s New
+              </Link>
+              <button
+                type="button"
+                onClick={() => openHelpGuide('overview')}
+                className="btn btn-ghost btn-sm"
+              >
+                <HelpCircle className="h-3.5 w-3.5" /> App &amp; Login Guide
+              </button>
+            </div>
           </section>
         </div>
       </div>

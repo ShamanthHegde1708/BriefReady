@@ -1,9 +1,10 @@
-import { Check, ExternalLink, Eye, EyeOff, Loader2, Mail, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, ExternalLink, Eye, EyeOff, HelpCircle, Loader2, Mail, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { EmailConfigView, EmailStatus } from '../lib/records';
 import { useToast } from '../lib/toast';
+import { openHelpGuide } from './HelpGuideModal';
 import { ConfirmDeleteModal, Field, FormError, Spinner } from './ui';
 
 type PresetId = 'gmail' | 'outlook' | 'custom' | 'resend';
@@ -290,9 +291,18 @@ export function EmailDeliverySetup({ onStatusChange, compact = false }: EmailDel
               Type <span className="font-mono text-ink">BriefReady</span> as the app name, click <span className="font-medium text-ink">Create</span>, and paste the 16-letter code below (spaces are okay).
             </li>
           </ol>
-          <p className="border-t border-line pt-2 text-[10px] text-faint">
-            Prefer not to use a Google App Password? Switch the provider above to <span className="font-medium text-ink">Resend API</span> or <span className="font-medium text-ink">Custom SMTP</span> (e.g. Brevo / Mailgun / Outlook).
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[10px] text-faint">
+            <p>
+              Prefer not to use a Google App Password? Switch the provider above to <span className="font-medium text-ink">Resend API</span> or <span className="font-medium text-ink">Custom SMTP</span>.
+            </p>
+            <button
+              type="button"
+              onClick={() => openHelpGuide('app-password')}
+              className="inline-flex items-center gap-1 font-medium text-accent-strong hover:underline"
+            >
+              <HelpCircle className="h-3 w-3" /> Visual guide
+            </button>
+          </div>
         </div>
       )}
 
