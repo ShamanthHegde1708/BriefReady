@@ -1,31 +1,43 @@
 # Changelog
 
-All notable changes in BriefReady compared against the latest pushed remote commit on `origin/main` (`ee98b1f` — *"Fix email draft updates when applying client replies"*).
+All notable changes in BriefReady compared against the prior baseline on `origin/main` (`ee98b1f` — *"Fix email draft updates when applying client replies"*), now published in `ac6ea96` on `main`.
 
-> **Repository Baseline Note:**
-> - **Already in latest GitHub push (`origin/main`, `ee98b1f`):** Core request analyzer, client reply processor, dependency visualizer, Project Passport v1, workspace personalities, custom cursors, profile business card + QR/PDF export, optional 2FA, two-step account deletion, and Error/404 pages.
-> - **Local unpushed commits:** None (`0` commits ahead of `origin/main`).
-> - **Uncommitted local changes vs `origin/main`:** `44` modified files and `19` new implementation/test files (plus `4` root audit/changelog reports) implementing Auto-Reminders, Timeline & Google Calendar sync, Digital Sign-off portal, Simulated Courtroom dispute resolution, Command Palette (`Ctrl+K`), Alpha Borders & OKLCH gradient upgrades, the Premium Motion System, Change Password, Focus / Simple Mode, and Sign-In / API proxy resilience.
-> - **Changes introduced during audit & post-audit updates:** Scoped and stabilized `TextScramble` on landing headings, added `KineticHeading` natural typing headings in the main app, fixed API proxy & loopback sign-in resilience, added authenticated password changing (`POST /api/auth/change-password`), added Focus / Simple Mode in Settings, tuned GPU-composited smoothness transitions, hardened backend tokens/rate-limits/validation, sanitized calendar/ICS date generation, hardened Nodemailer SMTP transport options, and added Vercel edge CSP parity.
+> **Release Baseline Note:**
+> - **Previously on `origin/main` (`ee98b1f`):** Core request analyzer, client reply processor, dependency visualizer, Project Passport v1, workspace personalities, custom cursors, profile business card + QR/PDF export, optional 2FA, two-step account deletion, and Error/404 pages.
+> - **Major release pushed to `origin/main` (`ac6ea96`):** All three promised workflow systems (**Digital Sign-off & Agreement System**, **Automatic Project Timeline & Calendar Integration**, **Automated Follow-up Reminders**), plus **Simulated Courtroom Dispute Resolution**, Command Palette (`Ctrl+K`), Alpha Borders & OKLCH gradients, the Premium Motion System, Change Password, Focus / Simple Mode with blinking-eye toolbar toggle, unified Delete Confirmation prompts, security hardening, and mobile smoothness fixes.
 
 ---
 
-## 1. New Features Added
+## Promised Additions — Headline Client & Delivery Systems
 
-### Automatic Client Reminders *(Uncommitted vs `origin/main`)*
-- **What changed:** Added automated reminder tracking and sweep delivery for pending digital approvals, unanswered clarification questions, and overdue client feedback.
-- **Relevant files:** `src/components/workspace/AutoRemindersPanel.tsx`, `server/index.ts`, `server/db.ts`, `src/pages/ClientConnect.tsx`, `src/lib/records.ts`.
-- **User-facing impact:** Freelancers and agencies can monitor overdue items, configure reminder cadence (1–30 days), toggle per-category reminders, snooze/dismiss items, or trigger manual/batch sweeps directly from Client Connect.
+These three flagship additions fulfill the core workflow promise of turning confirmed briefs into enforceable approvals, live synchronized schedules, and proactive client follow-ups:
 
-### Project Timeline & Calendar Integration *(Uncommitted vs `origin/main`)*
-- **What changed:** Built a 4-phase project schedule generator (`Kickoff & Client Handoff`, `Foundation & Core Deliverables`, `Features & Integrations`, `Review, QA & Launch`) from approved briefs and deliverables, alongside `.ics` downloads, direct Google Calendar event template links, and tokenized live calendar feed URLs (`/api/calendar/feed/:tokenFile.ics`).
-- **Relevant files:** `src/engine/timelineGenerator.ts`, `src/engine/timelineGenerator.test.ts`, `src/pages/Timeline.tsx`, `server/index.ts`, `server/db.ts`.
-- **User-facing impact:** Users can convert briefs into editable milestones and tasks and keep external calendars synchronized.
+### 1. Digital Sign-off and Agreement System
+- **What changed:** Built a full versioned digital agreement and client approval workflow allowing clients to formally **approve project briefs, quotations, and scope changes** (or request specific changes) via recorded acknowledgements with server timestamps, client identity, audit notes, immutable SHA-256 `snapshotHash` integrity digests, and a chronological version/event history (`created`, `shared`, `approved`, `changes_requested`).
+- **Routes & UI:** **Sign-Offs** page (`/approvals`) and tokenized public client portal (`/approve/:token`, no client login required).
+- **Backend & Storage:** `GET /api/approvals`, `POST /api/approvals`, `DELETE /api/approvals/:id`, `GET /api/approvals/public/:token`, `POST /api/approvals/public/:token/respond`.
+- **Relevant files:** `src/pages/Approvals.tsx`, `src/pages/ClientSignOff.tsx`, `server/index.ts`, `server/db.ts`, `src/lib/records.ts`.
+- **User-facing impact:** Replaces informal "looks good" messages with auditable, timestamped digital sign-offs backed by version history.
 
-### Digital Sign-Off & Agreement Portal *(Uncommitted vs `origin/main`)*
-- **What changed:** Added versioned sign-off snapshots with SHA-256 integrity hashes (`snapshotHash`), chronological audit event logs (`created`, `shared`, `approved`, `changes_requested`), and an unauthenticated shareable client approval portal (`/approve/:token`).
-- **Relevant files:** `src/pages/Approvals.tsx`, `src/pages/ClientSignOff.tsx`, `server/index.ts`, `server/db.ts`.
-- **User-facing impact:** Clients can formally approve briefs, quotations, or scope changes (or request changes with notes) with recorded timestamps and immutable snapshot digests.
+### 2. Automatic Project Timeline and Calendar Integration
+- **What changed:** Added an automated project scheduler that converts approved briefs and deliverables into structured **phases, milestones, tasks, owners, and deadlines** (`Kickoff & Client Handoff`, `Foundation & Core Deliverables`, `Features & Integrations`, `Review, QA & Launch`), synchronized with **Google Calendar** via direct one-click **Add to Google Calendar** event templates, downloadable `.ics` schedules with 1-day-ahead deadline alarms, and a private tokenized **live calendar subscription feed** (`/api/calendar/feed/:tokenFile.ics`).
+- **Routes & UI:** **Timeline** page (`/timeline`).
+- **Backend & Storage:** `GET /api/calendar/status`, `GET /api/calendar/feed/:tokenFile`, `GET /api/timelines`, `POST /api/timelines/generate`, `PATCH /api/timelines/:id`, `DELETE /api/timelines/:id`, `GET /api/timelines/:id/ics`.
+- **Relevant files:** `src/pages/Timeline.tsx`, `src/engine/timelineGenerator.ts`, `src/engine/timelineGenerator.test.ts`, `server/index.ts`, `server/db.ts`.
+- **User-facing impact:** Turns approved briefs directly into live milestones, task checklists, deadline reminders, and synchronized Google Calendar schedules.
+
+### 3. Automated Follow-up Reminders
+- **What changed:** Added proactive client follow-up detection and reminder dispatch covering **pending digital sign-offs**, **unanswered clarification questions**, and **overdue client feedback** across projects. Users can configure reminder cadence (`1–14 days` UI presets / `1–30 days` API), toggle reminder categories, customize draft follow-up messages, snooze (`+2d`), dismiss items, or trigger automatic reminder sweeps.
+- **Routes & UI:** **Client Connect** → **Auto-Reminders** tab (`/connect?tab=reminders`).
+- **Backend & Storage:** `GET /api/reminders`, `PATCH /api/reminders/settings`, `PATCH /api/reminders/:id`, `POST /api/reminders/:id/send`, `POST /api/reminders/sweep`.
+- **Relevant files:** `src/components/workspace/AutoRemindersPanel.tsx`, `src/pages/ClientConnect.tsx`, `server/index.ts`, `server/db.ts`, `src/lib/records.ts`.
+- **User-facing impact:** Keeps approvals, open client questions, and overdue feedback moving automatically without manual spreadsheet tracking.
+
+---
+
+## 1. Additional New Features Added
+
+> Note: Detailed technical breakdowns for the three headline **Promised Additions** above appear in the top section; remaining new platform features follow below.
 
 ### Simulated Courtroom — Project Dispute Resolution *(Uncommitted vs `origin/main`)*
 - **What changed:** Implemented a 7-stage interactive courtroom workflow examining original client requests, confirmed scope, unclear/missing requirements, clarification emails, signed approvals, and user-submitted supporting exhibits across three roles (**Client's Lawyer**, **Developer's Lawyer**, **Neutral Judge**). Uses backend AI providers (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) when configured or falls back to a deterministic evidence-trace engine (`evidence-engine`).
