@@ -300,20 +300,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-[color:var(--alpha-border)] bg-canvas/70 backdrop-blur-2xl transition-colors duration-300">
-          <div className="flex h-[4.25rem] w-full items-center gap-3 px-4 sm:px-6">
+          <div className="flex h-[4.25rem] w-full items-center gap-2 px-3 sm:gap-3 sm:px-5">
             {/* Far left: mobile trigger + Logo pinned to left edge */}
-            <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="icon-btn lg:hidden"
+                className="icon-btn !h-8 !w-8 lg:hidden"
                 aria-label="Open navigation"
               >
                 <Menu className="h-4 w-4" />
               </button>
 
               <div className={isSidebarLayout ? 'lg:hidden' : undefined}>
-                <Wordmark to="/" className="h-7 shrink-0" />
+                <Wordmark to="/" className="h-6 shrink-0 sm:h-7" />
               </div>
             </div>
 
@@ -321,7 +321,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {!isSidebarLayout && (
               <nav
                 aria-label="Primary navigation"
-                className="hidden min-w-0 flex-1 items-center gap-0.5 lg:ml-3 lg:flex xl:ml-6 xl:gap-1"
+                className="hidden min-w-0 flex-1 items-center gap-0.5 lg:ml-2 lg:flex xl:ml-4 xl:gap-1"
               >
                 {PRIMARY_NAV.map((item) => {
                   const Icon = item.icon;
@@ -330,7 +330,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       key={item.to}
                       to={item.to}
                       className={({ isActive }) =>
-                        `group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.76rem] font-medium transition-colors duration-150 xl:px-2.5 xl:text-[0.8rem] ${
+                        `group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.74rem] font-medium transition-colors duration-150 xl:px-2.5 xl:text-[0.78rem] ${
                           isActive
                             ? 'nav-pill-active text-accent-strong'
                             : 'border-transparent text-muted hover:border-[color:var(--alpha-border)] hover:bg-surface2/60 hover:text-ink'
@@ -354,7 +354,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     aria-haspopup="menu"
                     aria-label="More tools"
                     title={activeMoreItem ? `More · ${activeMoreItem.label}` : 'Delivery & additional tools'}
-                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.76rem] font-medium transition-colors duration-150 xl:gap-1.5 xl:px-2.5 xl:text-[0.8rem] ${
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[0.74rem] font-medium transition-colors duration-150 xl:gap-1.5 xl:px-2.5 xl:text-[0.78rem] ${
                       activeMoreItem || moreOpen
                         ? 'nav-pill-active text-accent-strong'
                         : 'border-transparent text-muted hover:border-[color:var(--alpha-border)] hover:bg-surface2/60 hover:text-ink'
@@ -416,14 +416,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               </nav>
             )}
 
-            {/* Far right: Command Palette (Ctrl+K) + icon-only New brief + single Personalities & Cursor button + Move sidebar option + full-size ThemeToggle (no text) + Profile/Account */}
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {/* Far right: Command Palette (Ctrl+K) + icon-only New brief + single Personalities & Cursor button + Move sidebar option + Help + Focus Eye + ThemeToggle + Profile/Account */}
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
                 onClick={openCommandPalette}
                 aria-label="Open command palette"
                 title="Quick command palette (Ctrl+K)"
-                className="icon-btn hidden sm:inline-flex"
+                className="icon-btn hidden !h-8 !w-8 sm:inline-flex"
               >
                 <Search className="h-3.5 w-3.5" />
               </button>
@@ -437,17 +437,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }}
                 aria-label="New brief"
                 title="Create New Brief"
-                className={`btn btn-primary h-9 w-9 rounded-full !p-0 ${
+                className={`btn btn-primary !h-8 !w-8 rounded-full !p-0 ${
                   pathname === '/workspace' ? 'ring-2 ring-[color:var(--accent-tint)]' : ''
                 }`}
               >
-                <FilePlus2 className="h-4 w-4" />
+                <FilePlus2 className="h-3.5 w-3.5" />
               </Link>
 
               <button
                 type="button"
                 onClick={() => setStudioOpen(true)}
-                className="icon-btn"
+                className="icon-btn !h-8 !w-8"
                 aria-label="Open personalities and cursor"
                 title="Customize personalities & cursor"
               >
@@ -457,7 +457,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={toggleNavLayout}
-                className="icon-btn hidden lg:inline-flex"
+                className="icon-btn hidden !h-8 !w-8 lg:inline-flex"
                 aria-label={isSidebarLayout ? 'Switch navigation to top bar' : 'Switch navigation to side bar'}
                 title={isSidebarLayout ? 'Move navigation to top bar' : 'Move navigation to left sidebar'}
               >
@@ -481,7 +481,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => openHelpGuide()}
-                className="icon-btn"
+                className="icon-btn !h-8 !w-8"
                 aria-label="Help & setup guide"
                 title="Help, sign-in & 16-digit App Password guide"
                 data-testid="help-guide-button"
@@ -578,8 +578,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   )}
                 </div>
               ) : (
-                <Link to="/login" className="btn btn-secondary btn-sm">
-                  <LogIn className="h-3.5 w-3.5" />
+                <Link
+                  to="/login"
+                  aria-label="Sign in"
+                  className="btn btn-secondary !h-8 !px-2.5 !text-xs sm:!px-3"
+                >
+                  <LogIn className="h-3.5 w-3.5 shrink-0" />
                   <span className="hidden sm:inline">Sign in</span>
                 </Link>
               )}
