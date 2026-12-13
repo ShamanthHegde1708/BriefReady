@@ -66,7 +66,7 @@ export function rateLimit(key: string, limit: number, windowMs: number): boolean
 
 export function isValidEmail(value: string): boolean {
   if (typeof value !== 'string' || value.length > 320) return false;
-  return /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(value.trim());
+  return /^[^\s@<>;"'(),\\]+@[^\s@<>;"'(),\\]+\.[a-zA-Z]{2,}$/.test(value.trim());
 }
 
 export function stripHeaderControlChars(value: string): string {
@@ -74,11 +74,12 @@ export function stripHeaderControlChars(value: string): string {
 }
 
 export function parseEmailList(value: string): string[] {
-  if (typeof value !== 'string') return [];
+  if (typeof value !== 'string' || value.length > 4096) return [];
   return value
     .split(',')
     .map((item) => stripHeaderControlChars(item).toLowerCase())
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, 25);
 }
 
 export function isValidEmailList(value: string): boolean {

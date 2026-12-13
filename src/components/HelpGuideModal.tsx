@@ -78,7 +78,7 @@ export function HelpGuideModal() {
         </div>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-4 sm:min-h-[24rem]">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Help guide topics">
           {(
             [
@@ -108,6 +108,7 @@ export function HelpGuideModal() {
           })}
         </div>
 
+        <div key={tab} className="tab-panel-enter">
         {tab === 'overview' && (
           <div className="space-y-4 text-xs">
             <div className="rounded-xl border border-line bg-surface2/70 p-4">
@@ -314,6 +315,7 @@ export function HelpGuideModal() {
             </div>
           </div>
         )}
+        </div>
       </div>
     </Modal>
   );

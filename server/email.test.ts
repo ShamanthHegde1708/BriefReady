@@ -132,11 +132,15 @@ describe('Email API & SMTP delivery', () => {
     });
     expect(reg.status).toBe(201);
     cookie = reg.headers.get('set-cookie')?.split(';')[0] ?? '';
-  });
+  }, 30000);
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => apiServer.close(() => resolve()));
-    await new Promise<void>((resolve) => smtpServer.close(() => resolve()));
+    if (apiServer) {
+      await new Promise<void>((resolve) => apiServer.close(() => resolve()));
+    }
+    if (smtpServer) {
+      await new Promise<void>((resolve) => smtpServer.close(() => resolve()));
+    }
     rmSync(tempDir, { recursive: true, force: true });
   });
 

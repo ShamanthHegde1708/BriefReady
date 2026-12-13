@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import type { UserMailConfig } from './db.js';
-import { decryptSecret, parseEmailList, stripHeaderControlChars, validateExternalHost } from './security.js';
+import { decryptSecret, isValidEmail, parseEmailList, stripHeaderControlChars, validateExternalHost } from './security.js';
 
 export interface MailPayload {
   to: string;
@@ -195,9 +195,9 @@ export async function sendMail(payload: MailPayload, userConfig?: UserMailConfig
     return { ok: false, error: 'Email service not configured' };
   }
 
-  const toList = parseEmailList(payload.to);
-  const ccList = payload.cc ? parseEmailList(payload.cc) : [];
-  const bccList = payload.bcc ? parseEmailList(payload.bcc) : [];
+  const toList = parseEmailList(payload.to).filter(isValidEmail);
+  const ccList = payload.cc ? parseEmailList(payload.cc).filter(isValidEmail) : [];
+  const bccList = payload.bcc ? parseEmailList(payload.bcc).filter(isValidEmail) : [];
   const subject = stripHeaderControlChars(payload.subject);
   const replyTo = payload.replyTo ? stripHeaderControlChars(payload.replyTo) : undefined;
 

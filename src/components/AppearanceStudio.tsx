@@ -1,5 +1,5 @@
 import { Check, Eye, PanelLeft, PanelTop, PenTool, Plus, RotateCcw, Sparkles, Trash2, Type, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark } from './Brand';
 import { CursorControls } from './CursorCustomizer';
 import { DropdownSelect, type DropdownOption } from './DropdownSelect';
@@ -498,18 +498,25 @@ export function AppearancePreview() {
 export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { mounted, state: presenceState } = usePresence(open, 145);
   const isExiting = presenceState === 'exit';
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     const handler = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (document.querySelector('[data-dropdown-portal="true"]')) return;
-        onClose();
+        onCloseRef.current();
       }
     };
     document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', handler);
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
 
   if (!mounted) return null;
 
@@ -537,7 +544,7 @@ export function AppearanceDrawer({ open, onClose }: { open: boolean; onClose: ()
             <X className="h-4 w-4" />
           </button>
         </header>
-        <div className="flex-1 space-y-7 overflow-y-auto px-5 py-6">
+        <div className="flex-1 space-y-7 overflow-y-auto overscroll-contain px-5 py-6">
           <PersonalitySection />
 
           <section className="border-t border-line pt-6">

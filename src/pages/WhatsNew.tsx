@@ -82,11 +82,11 @@ export function WhatsNew() {
         ))}
       </div>
 
-      <div className="space-y-5">
+      <div key={filter} className="tab-panel-enter space-y-5">
         {filteredReleases.map((release, releaseIndex) => (
           <section
             key={release.version}
-            className={`interactive-card reveal rounded-[24px] border p-5 sm:p-6 ${
+            className={`interactive-card rounded-[24px] border p-5 sm:p-6 ${
               releaseIndex === 0
                 ? 'border-[color:var(--accent-line)] bg-surface'
                 : 'border-line bg-surface'

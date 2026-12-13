@@ -54,10 +54,12 @@ describe('Reminders, Timelines/Calendar, Digital Sign-Offs & Simulated Courtroom
     });
     expect(regB.status).toBe(201);
     userBCookie = regB.headers.get('set-cookie')?.split(';')[0] ?? '';
-  });
+  }, 30000);
 
   afterAll(async () => {
-    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    if (server) {
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    }
     rmSync(tempDir, { recursive: true, force: true });
   });
 

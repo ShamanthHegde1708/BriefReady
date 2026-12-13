@@ -224,13 +224,15 @@ export function Modal({
 }: ModalProps) {
   const { mounted, state: presenceState } = usePresence(open, 145);
   const isExiting = presenceState === 'exit';
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     const handler = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (document.querySelector('[data-dropdown-portal="true"]')) return;
-        onClose();
+        onCloseRef.current();
       }
     };
     document.addEventListener('keydown', handler);
@@ -240,7 +242,7 @@ export function Modal({
       document.removeEventListener('keydown', handler);
       document.body.style.overflow = previous;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!mounted) return null;
 
@@ -277,7 +279,7 @@ export function Modal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
         {footer && <div className="border-t border-line bg-surface2 px-5 py-3.5 sm:px-6">{footer}</div>}
       </div>
     </div>

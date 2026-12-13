@@ -38,10 +38,12 @@ describe('Security & source-protection controls', () => {
     });
     expect(reg.status).toBe(201);
     cookie = reg.headers.get('set-cookie')?.split(';')[0] ?? '';
-  });
+  }, 30000);
 
   afterAll(async () => {
-    await new Promise<void>((resolveClose) => apiServer.close(() => resolveClose()));
+    if (apiServer) {
+      await new Promise<void>((resolveClose) => apiServer.close(() => resolveClose()));
+    }
     rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -329,5 +331,18 @@ describe('Security & source-protection controls', () => {
     });
     expect(newLogin.status).toBe(200);
     cookie = newLogin.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+  });
+
+  it('rejects crafted email delimiter characters and oversized recipient lists', async () => {
+    const { isValidEmail, isValidEmailList, parseEmailList } = await import('./security.ts');
+    expect(isValidEmail('valid.client@studio.com')).toBe(true);
+    expect(isValidEmail('bad;group@studio.com')).toBe(false);
+    expect(isValidEmail('bad<angle>@studio.com')).toBe(false);
+    expect(isValidEmail('bad(comment)@studio.com')).toBe(false);
+    expect(isValidEmail('bad"quote"@studio.com')).toBe(false);
+    expect(isValidEmailList('client@studio.com, bad;angle@studio.com')).toBe(false);
+
+    const many = Array.from({ length: 40 }, (_, idx) => `u${idx}@studio.com`).join(', ');
+    expect(parseEmailList(many)).toHaveLength(25);
   });
 });
