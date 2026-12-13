@@ -158,7 +158,7 @@ export function Profile() {
       return;
     }
     if (cardPrompts.length >= 3) {
-      notify('You can add up to 3 custom prompts on your business card.', 'info');
+      notify('You can add up to 3 taglines on your business card.', 'info');
       return;
     }
     setCardPrompts((prev) => [...prev, cleaned]);
@@ -471,10 +471,10 @@ export function Profile() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
-                    <Sparkles className="h-3.5 w-3.5 text-accent" /> Business card custom prompts (optional)
+                    <Sparkles className="h-3.5 w-3.5 text-accent" /> Business card tagline (optional)
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted">
-                    Add up to 3 custom lines or prompts to display on your card (first line sits under your name; extra prompts appear as pills).
+                    Add up to 3 custom tagline lines to display on your card (first line sits under your name; extra lines appear as pills).
                   </p>
                 </div>
                 <span className="rounded-full border border-line bg-surface px-2 py-0.5 font-mono text-[10px] text-muted">
@@ -493,7 +493,7 @@ export function Profile() {
                         type="text"
                         maxLength={90}
                         value={prompt}
-                        aria-label={`Custom card prompt ${index + 1}`}
+                        aria-label={`Tagline line ${index + 1}`}
                         onChange={(event) => {
                           const nextVal = event.target.value;
                           setCardPrompts((prev) => prev.map((item, i) => (i === index ? nextVal : item)));
@@ -503,7 +503,7 @@ export function Profile() {
                       <button
                         type="button"
                         onClick={() => setPromptDeleteIndex(index)}
-                        aria-label={`Remove prompt ${prompt}`}
+                        aria-label={`Remove tagline ${prompt}`}
                         className="rounded p-1 text-faint hover:text-alert"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -527,7 +527,7 @@ export function Profile() {
                       }
                     }}
                     placeholder="e.g. Full-stack product engineer · Book a discovery call"
-                    aria-label="Add custom business card prompt"
+                    aria-label="Add business card tagline"
                     className="input !py-1.5 text-xs flex-1 min-w-[12rem]"
                   />
                   <button
@@ -536,7 +536,7 @@ export function Profile() {
                     disabled={!promptDraft.trim()}
                     className="btn btn-secondary btn-sm shrink-0"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Add prompt
+                    <Plus className="h-3.5 w-3.5" /> Add tagline
                   </button>
                 </div>
               )}
@@ -923,12 +923,12 @@ export function Profile() {
           }
           setPromptDeleteIndex(null);
         }}
-        title="Remove custom card prompt?"
-        description="This removes the selected custom prompt from your business card preview."
+        title="Remove card tagline?"
+        description="This removes the selected tagline line from your business card preview."
         itemName={promptDeleteIndex !== null ? cardPrompts[promptDeleteIndex] : undefined}
         consequence="Remember to save your profile to persist card changes."
-        confirmLabel="Remove prompt"
-        cancelLabel="Keep prompt"
+        confirmLabel="Remove tagline"
+        cancelLabel="Keep tagline"
       />
     </div>
   );

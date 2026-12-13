@@ -61,10 +61,10 @@ export const RELEASES: ReleaseEntry[] = [
         actionLabel: 'Open Settings',
       },
       {
-        title: 'Custom Business Card Photo & Prompts',
+        title: 'Custom Business Card Photo & Tagline',
         category: 'feature',
         summary:
-          'Upload a circular avatar photo (PNG, JPEG, or WebP) and add up to 3 custom prompts on your shareable business card across previews, PNG/PDF exports, and vCard downloads — replacing the default slogan.',
+          'Upload a circular avatar photo (PNG, JPEG, or WebP) and add custom tagline lines on your shareable business card across previews, PNG/PDF exports, and vCard downloads — replacing the default slogan.',
         to: '/profile',
         actionLabel: 'Customize Business Card',
       },
