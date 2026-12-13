@@ -304,19 +304,24 @@ export function ArrowLink({ to, children }: { to: string; children: ReactNode })
   );
 }
 
+const SAFE_AVATAR_PHOTO_RE = /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
+
 /**
- * Clean profile silhouette avatar badge replacing plain text initials.
+ * Clean profile avatar badge supporting uploaded raster photos with silhouette fallback.
  */
 export function ProfileAvatar({
   name,
+  photo,
   size = 'md',
   bordered = false,
 }: {
   name?: string;
+  photo?: string | null;
   size?: 'sm' | 'md' | 'lg';
   bordered?: boolean;
 }) {
   const dimensions = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-10 w-10' : 'h-9 w-9';
+  const cleanPhoto = typeof photo === 'string' && SAFE_AVATAR_PHOTO_RE.test(photo.trim()) ? photo.trim() : null;
   return (
     <span
       role="img"
@@ -326,10 +331,14 @@ export function ProfileAvatar({
         bordered ? 'border border-line bg-surface' : 'bg-accent-tint'
       } text-accent-strong`}
     >
-      <svg viewBox="0 0 24 24" fill="currentColor" className="h-[68%] w-[68%]" aria-hidden="true">
-        <circle cx="12" cy="8.5" r="3.75" />
-        <path d="M5.25 19.75c0-3.4 3.02-5.75 6.75-5.75s6.75 2.35 6.75 5.75v.5H5.25v-.5Z" />
-      </svg>
+      {cleanPhoto ? (
+        <img src={cleanPhoto} alt={name ? `${name} avatar` : 'Profile avatar'} className="h-full w-full object-cover" />
+      ) : (
+        <svg viewBox="0 0 24 24" fill="currentColor" className="h-[68%] w-[68%]" aria-hidden="true">
+          <circle cx="12" cy="8.5" r="3.75" />
+          <path d="M5.25 19.75c0-3.4 3.02-5.75 6.75-5.75s6.75 2.35 6.75 5.75v.5H5.25v-.5Z" />
+        </svg>
+      )}
     </span>
   );
 }

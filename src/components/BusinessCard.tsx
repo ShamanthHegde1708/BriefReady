@@ -28,6 +28,32 @@ export interface BusinessCardData {
   linkedin?: string;
   portfolio?: string;
   portfolioName?: string;
+  avatarPhoto?: string;
+  cardPrompts?: string[];
+}
+
+function normalizePrompts(prompts?: string[]): string[] {
+  if (!Array.isArray(prompts)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of prompts) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim().slice(0, 90);
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
 }
 
 function shortLinkLabel(url: string): string {
@@ -69,8 +95,13 @@ function escapeVCard(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
 
-function buildVCardContent(card: BusinessCardData, portfolioHref: string | null): string {
+export function buildVCardContent(card: BusinessCardData, portfolioHref: string | null): string {
   const portfolioLabel = card.portfolioName?.trim();
+  const prompts = normalizePrompts(card.cardPrompts);
+  const noteParts = [
+    portfolioLabel && portfolioHref ? `Portfolio (${portfolioLabel})` : '',
+    ...prompts,
+  ].filter(Boolean);
   const lines = [
     'BEGIN:VCARD',
     'VERSION:3.0',
@@ -80,9 +111,7 @@ function buildVCardContent(card: BusinessCardData, portfolioHref: string | null)
     portfolioHref ? `URL;TYPE=Portfolio:${escapeVCard(portfolioHref)}` : '',
     card.github?.trim() ? `URL;TYPE=GitHub:${escapeVCard(card.github.trim())}` : '',
     card.linkedin?.trim() ? `URL;TYPE=LinkedIn:${escapeVCard(card.linkedin.trim())}` : '',
-    portfolioLabel && portfolioHref
-      ? `NOTE:Portfolio (${escapeVCard(portfolioLabel)}) — BriefReady`
-      : 'NOTE:BriefReady — Less guessing. Better beginnings.',
+    noteParts.length > 0 ? `NOTE:${escapeVCard(noteParts.join(' · '))}` : '',
     'END:VCARD',
   ].filter(Boolean);
   return `${lines.join('\r\n')}\r\n`;
@@ -166,32 +195,80 @@ async function renderCardCanvas(
   const avatarCx = markX + 42;
   const avatarCy = markY + 122;
   const avatarR = 42;
+  const loadedAvatar = card.avatarPhoto ? await loadImageElement(card.avatarPhoto) : null;
+
+  ctx.save();
   ctx.beginPath();
   ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
   ctx.fillStyle = accentTint;
   ctx.fill();
+  ctx.clip();
+
+  if (loadedAvatar && loadedAvatar.naturalWidth > 0 && loadedAvatar.naturalHeight > 0) {
+    const srcSize = Math.min(loadedAvatar.naturalWidth, loadedAvatar.naturalHeight);
+    const sx = (loadedAvatar.naturalWidth - srcSize) / 2;
+    const sy = (loadedAvatar.naturalHeight - srcSize) / 2;
+    ctx.drawImage(
+      loadedAvatar,
+      sx,
+      sy,
+      srcSize,
+      srcSize,
+      avatarCx - avatarR,
+      avatarCy - avatarR,
+      avatarR * 2,
+      avatarR * 2,
+    );
+  } else {
+    ctx.fillStyle = accentStrong;
+    ctx.beginPath();
+    ctx.arc(avatarCx, avatarCy - 11, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(avatarCx, avatarCy + 30, 24, Math.PI, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
   ctx.lineWidth = 2;
   ctx.strokeStyle = accent;
   ctx.stroke();
 
-  ctx.fillStyle = accentStrong;
-  ctx.beginPath();
-  ctx.arc(avatarCx, avatarCy - 11, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(avatarCx, avatarCy + 30, 24, Math.PI, Math.PI * 2);
-  ctx.fill();
-
+  const prompts = normalizePrompts(card.cardPrompts);
   const nameX = avatarCx + avatarR + 28;
+  const textMaxW = width - nameX - pad - 44;
   ctx.fillStyle = ink;
   ctx.font = `700 40px ${headingFont}`;
-  drawFittedText(ctx, card.name, nameX, avatarCy - 2, width - nameX - pad - 44);
+  drawFittedText(ctx, card.name, nameX, prompts[0] ? avatarCy - 2 : avatarCy + 12, textMaxW);
 
-  ctx.fillStyle = muted;
-  ctx.font = `500 18px ${uiFont}`;
-  ctx.fillText('Less guessing. Better beginnings.', nameX, avatarCy + 30);
+  if (prompts[0]) {
+    ctx.fillStyle = muted;
+    ctx.font = `500 18px ${uiFont}`;
+    drawFittedText(ctx, prompts[0], nameX, avatarCy + 30, textMaxW);
+  }
 
-  const dividerY = avatarCy + 72;
+  let dividerY = avatarCy + 72;
+  const extraPrompts = prompts.slice(1);
+  if (extraPrompts.length > 0) {
+    const badgeY = avatarCy + 54;
+    let cursorX = markX;
+    ctx.font = `600 12px ${uiFont}`;
+    for (const badge of extraPrompts) {
+      const textW = Math.min(ctx.measureText(badge).width, 400);
+      const pillW = textW + 22;
+      if (cursorX + pillW > width - pad - 44) break;
+      roundedRectPath(ctx, cursorX, badgeY, pillW, 24, 12);
+      ctx.fillStyle = accentTint;
+      ctx.fill();
+      ctx.fillStyle = ink;
+      drawFittedText(ctx, badge, cursorX + 11, badgeY + 16, textW);
+      cursorX += pillW + 8;
+    }
+    dividerY = avatarCy + 90;
+  }
+
   ctx.strokeStyle = line;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -300,7 +377,10 @@ export function BusinessCard({ user }: { user: AuthUser | BusinessCardData }) {
     linkedin: user.linkedin?.trim() || '',
     portfolio: user.portfolio?.trim() || '',
     portfolioName: user.portfolioName?.trim() || '',
+    avatarPhoto: user.avatarPhoto?.trim() || '',
+    cardPrompts: normalizePrompts(user.cardPrompts),
   };
+  const cardPrompts = card.cardPrompts ?? [];
 
   const safeGithubUrl = safeExternalUrl(card.github || '', 'github');
   const safeLinkedinUrl = safeExternalUrl(card.linkedin || '', 'linkedin');
@@ -373,6 +453,7 @@ export function BusinessCard({ user }: { user: AuthUser | BusinessCardData }) {
       : '';
     const lines = [
       card.name,
+      ...cardPrompts,
       `Email: ${card.email}`,
       card.phone ? `Phone: ${card.phone}` : '',
       portfolioText,
@@ -435,16 +516,31 @@ export function BusinessCard({ user }: { user: AuthUser | BusinessCardData }) {
       </div>
 
       <div className={`relative mt-4 flex items-center gap-3.5 ${fullPresentation ? 'sm:mt-6 sm:gap-5' : ''}`}>
-        <ProfileAvatar name={card.name} size="lg" bordered />
+        <ProfileAvatar name={card.name} photo={card.avatarPhoto} size="lg" bordered />
         <div className="min-w-0">
           <p className={`truncate font-heading font-semibold text-ink ${fullPresentation ? 'text-xl sm:text-2xl' : 'text-base'}`}>
             {card.name}
           </p>
-          <p className={`truncate text-muted ${fullPresentation ? 'text-xs sm:text-sm' : 'text-[11px]'}`}>
-            Less guessing. Better beginnings.
-          </p>
+          {cardPrompts[0] && (
+            <p className={`truncate text-muted ${fullPresentation ? 'text-xs sm:text-sm' : 'text-[11px]'}`}>
+              {cardPrompts[0]}
+            </p>
+          )}
         </div>
       </div>
+
+      {cardPrompts.length > 1 && (
+        <div className={`relative flex flex-wrap gap-1.5 ${fullPresentation ? 'mt-3.5' : 'mt-2.5'}`}>
+          {cardPrompts.slice(1).map((prompt) => (
+            <span
+              key={prompt}
+              className="rounded-full border border-[color:var(--accent-line)] bg-[color:var(--accent-tint)]/75 px-2.5 py-0.5 text-[10.5px] font-medium text-ink"
+            >
+              {prompt}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className={`relative mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-3 ${fullPresentation ? 'sm:mt-6 sm:pt-5' : ''}`}>
         <dl className={`grid min-w-0 flex-1 gap-2 ${fullPresentation ? 'text-sm' : 'text-xs'}`}>

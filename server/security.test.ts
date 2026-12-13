@@ -215,6 +215,19 @@ describe('Security & source-protection controls', () => {
     });
     expect(badPortfolio.status).toBe(400);
 
+    const badAvatarSvg = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Security Tester',
+        email: 'sec@studio.test',
+        avatarPhoto: 'data:image/svg+xml;base64,PHN2Zz48c2NyaXB0Lz48L3N2Zz4=',
+      }),
+    });
+    expect(badAvatarSvg.status).toBe(400);
+
+    const samplePng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const goodProfile = await fetch(`${baseUrl}/api/auth/profile`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
@@ -226,6 +239,8 @@ describe('Security & source-protection controls', () => {
         linkedin: 'security-tester',
         portfolio: 'jordan.design',
         portfolioName: 'Jordan Studio',
+        avatarPhoto: samplePng,
+        cardPrompts: ['Product engineer', 'Book discovery call', 'Weekdays 9-5', 'Fourth ignored prompt'],
       }),
     });
     expect(goodProfile.status).toBe(200);
@@ -236,6 +251,8 @@ describe('Security & source-protection controls', () => {
       linkedin: 'https://linkedin.com/in/security-tester',
       portfolio: 'https://jordan.design',
       portfolioName: 'Jordan Studio',
+      avatarPhoto: samplePng,
+      cardPrompts: ['Product engineer', 'Book discovery call', 'Weekdays 9-5'],
     });
   });
 

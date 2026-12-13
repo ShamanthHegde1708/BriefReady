@@ -61,6 +61,14 @@ export const RELEASES: ReleaseEntry[] = [
         actionLabel: 'Open Settings',
       },
       {
+        title: 'Custom Business Card Photo & Prompts',
+        category: 'feature',
+        summary:
+          'Upload a circular avatar photo (PNG, JPEG, or WebP) and add up to 3 custom prompts on your shareable business card across previews, PNG/PDF exports, and vCard downloads — replacing the default slogan.',
+        to: '/profile',
+        actionLabel: 'Customize Business Card',
+      },
+      {
         title: 'Unified Delete Confirmation Prompts & Account Password Change',
         category: 'ui',
         summary:

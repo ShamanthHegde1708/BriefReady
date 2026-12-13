@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Camera,
   Check,
   Eye,
   EyeOff,
@@ -11,19 +12,65 @@ import {
   LogOut,
   Mail,
   Phone,
+  Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserRound,
+  X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BusinessCard } from '../components/BusinessCard';
-import { Field, FormError, PageHeading, ProfileAvatar, Spinner } from '../components/ui';
+import { ConfirmDeleteModal, Field, FormError, PageHeading, ProfileAvatar, Spinner } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
 import { useToast } from '../lib/toast';
+
+const PROMPT_SUGGESTIONS = [
+  'Available for new client projects',
+  'Ask me about scope & fixed sprints',
+  'Replies within 24 hours',
+];
+
+async function resizeAvatarImage(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+    throw new Error('Choose a PNG, JPEG, or WebP image for the business card photo.');
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error('Image is larger than 8 MB. Choose a smaller photo.');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the selected image.'));
+      el.src = objectUrl;
+    });
+    const size = 240;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas image processing is unavailable in this browser.');
+
+    const crop = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = ((img.naturalWidth || img.width) - crop) / 2;
+    const sy = ((img.naturalHeight || img.height) - crop) / 2;
+    ctx.drawImage(img, sx, sy, crop, crop, 0, 0, size, size);
+
+    if (file.type === 'image/png') {
+      const pngUrl = canvas.toDataURL('image/png');
+      if (pngUrl.length <= 220_000) return pngUrl;
+    }
+    return canvas.toDataURL('image/jpeg', 0.86);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 export function Profile() {
   const {
@@ -45,6 +92,12 @@ export function Profile() {
   const [linkedin, setLinkedin] = useState(user?.linkedin ?? '');
   const [portfolio, setPortfolio] = useState(user?.portfolio ?? '');
   const [portfolioName, setPortfolioName] = useState(user?.portfolioName ?? '');
+  const [avatarPhoto, setAvatarPhoto] = useState(user?.avatarPhoto ?? '');
+  const [confirmRemovePhotoOpen, setConfirmRemovePhotoOpen] = useState(false);
+  const [cardPrompts, setCardPrompts] = useState<string[]>(user?.cardPrompts ?? []);
+  const [promptDraft, setPromptDraft] = useState('');
+  const [promptDeleteIndex, setPromptDeleteIndex] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
 
@@ -77,7 +130,40 @@ export function Profile() {
     setLinkedin(user.linkedin ?? '');
     setPortfolio(user.portfolio ?? '');
     setPortfolioName(user.portfolioName ?? '');
+    setAvatarPhoto(user.avatarPhoto ?? '');
+    setCardPrompts(Array.isArray(user.cardPrompts) ? user.cardPrompts : []);
   }, [user]);
+
+  const handlePhotoUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setProfileError(null);
+    try {
+      const processed = await resizeAvatarImage(file);
+      setAvatarPhoto(processed);
+      notify('Business card photo added. Save profile to keep this photo.', 'info');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not load that image.';
+      setProfileError(message);
+      notify(message, 'error');
+    }
+  };
+
+  const addCustomPrompt = (value = promptDraft) => {
+    const cleaned = value.trim().slice(0, 90);
+    if (!cleaned) return;
+    if (cardPrompts.includes(cleaned)) {
+      setPromptDraft('');
+      return;
+    }
+    if (cardPrompts.length >= 3) {
+      notify('You can add up to 3 custom prompts on your business card.', 'info');
+      return;
+    }
+    setCardPrompts((prev) => [...prev, cleaned]);
+    setPromptDraft('');
+  };
 
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault();
@@ -86,6 +172,11 @@ export function Profile() {
       setProfileError('Name and email address are required.');
       return;
     }
+    const pendingPrompt = promptDraft.trim().slice(0, 90);
+    const nextPrompts =
+      pendingPrompt && cardPrompts.length < 3 && !cardPrompts.includes(pendingPrompt)
+        ? [...cardPrompts, pendingPrompt]
+        : cardPrompts;
     setProfileSaving(true);
     try {
       const updated = await updateProfile({
@@ -96,12 +187,17 @@ export function Profile() {
         linkedin: linkedin.trim(),
         portfolio: portfolio.trim(),
         portfolioName: portfolioName.trim(),
+        avatarPhoto,
+        cardPrompts: nextPrompts,
       });
       setPhone(updated.phone);
       setGithub(updated.github);
       setLinkedin(updated.linkedin);
       setPortfolio(updated.portfolio);
       setPortfolioName(updated.portfolioName);
+      setAvatarPhoto(updated.avatarPhoto);
+      setCardPrompts(updated.cardPrompts ?? []);
+      setPromptDraft('');
       notify('Profile and business card updated.', 'success');
     } catch (err) {
       setProfileError(err instanceof Error ? err.message : 'Could not update your profile.');
@@ -215,7 +311,7 @@ export function Profile() {
         <section className="interactive-card reveal rounded-[22px] border border-line bg-surface p-5 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
             <div className="flex items-center gap-3.5">
-              <ProfileAvatar name={name.trim() || user?.name} size="lg" bordered />
+              <ProfileAvatar name={name.trim() || user?.name} photo={avatarPhoto} size="lg" bordered />
               <div>
                 <div className="flex items-center gap-2">
                   <UserRound className="h-4 w-4 text-accent" />
@@ -223,6 +319,34 @@ export function Profile() {
                 </div>
                 <p className="text-xs text-muted">Member since {formatDate(user?.createdAt)}</p>
               </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handlePhotoUpload}
+                className="hidden"
+                aria-label="Upload business card avatar photo"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="btn btn-secondary btn-sm"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                {avatarPhoto ? 'Change card photo' : 'Add card photo'}
+              </button>
+              {avatarPhoto && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemovePhotoOpen(true)}
+                  className="btn btn-ghost btn-sm text-alert"
+                  aria-label="Remove business card photo"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Remove photo
+                </button>
+              )}
             </div>
           </div>
 
@@ -343,6 +467,96 @@ export function Profile() {
               )}
             </Field>
 
+            <div className="space-y-2.5 rounded-2xl border border-line bg-surface2/55 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                    <Sparkles className="h-3.5 w-3.5 text-accent" /> Business card custom prompts (optional)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    Add up to 3 custom lines or prompts to display on your card (first line sits under your name; extra prompts appear as pills).
+                  </p>
+                </div>
+                <span className="rounded-full border border-line bg-surface px-2 py-0.5 font-mono text-[10px] text-muted">
+                  {cardPrompts.length}/3
+                </span>
+              </div>
+
+              {cardPrompts.length > 0 && (
+                <ul className="space-y-1.5">
+                  {cardPrompts.map((prompt, index) => (
+                    <li
+                      key={index}
+                      className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-1.5"
+                    >
+                      <input
+                        type="text"
+                        maxLength={90}
+                        value={prompt}
+                        aria-label={`Custom card prompt ${index + 1}`}
+                        onChange={(event) => {
+                          const nextVal = event.target.value;
+                          setCardPrompts((prev) => prev.map((item, i) => (i === index ? nextVal : item)));
+                        }}
+                        className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPromptDeleteIndex(index)}
+                        aria-label={`Remove prompt ${prompt}`}
+                        className="rounded p-1 text-faint hover:text-alert"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {cardPrompts.length < 3 && (
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    maxLength={90}
+                    value={promptDraft}
+                    onChange={(event) => setPromptDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        addCustomPrompt();
+                      }
+                    }}
+                    placeholder="e.g. Full-stack product engineer · Book a discovery call"
+                    aria-label="Add custom business card prompt"
+                    className="input !py-1.5 text-xs flex-1 min-w-[12rem]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addCustomPrompt()}
+                    disabled={!promptDraft.trim()}
+                    className="btn btn-secondary btn-sm shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add prompt
+                  </button>
+                </div>
+              )}
+
+              {cardPrompts.length < 3 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {PROMPT_SUGGESTIONS.filter((s) => !cardPrompts.includes(s)).map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => addCustomPrompt(suggestion)}
+                      className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[10.5px] text-muted transition-colors hover:border-[color:var(--accent-line)] hover:text-ink"
+                    >
+                      + {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <button type="submit" disabled={profileSaving} className="btn btn-primary btn-sm w-full sm:w-auto">
               {profileSaving ? (
                 <>
@@ -367,6 +581,8 @@ export function Profile() {
                 linkedin: linkedin.trim(),
                 portfolio: portfolio.trim(),
                 portfolioName: portfolioName.trim(),
+                avatarPhoto,
+                cardPrompts,
               }}
             />
           </div>
@@ -681,6 +897,39 @@ export function Profile() {
           </section>
         </div>
       </div>
+
+      <ConfirmDeleteModal
+        open={confirmRemovePhotoOpen}
+        onClose={() => setConfirmRemovePhotoOpen(false)}
+        onConfirm={() => {
+          setAvatarPhoto('');
+          setConfirmRemovePhotoOpen(false);
+          notify('Card photo removed. Click Save profile to persist.', 'info');
+        }}
+        title="Remove business card photo?"
+        description="Your card avatar will revert to the clean BriefReady silhouette."
+        itemName={name.trim() || user?.name || 'Profile avatar'}
+        consequence="You can upload a new PNG, JPEG, or WebP photo anytime."
+        confirmLabel="Remove photo"
+        cancelLabel="Keep photo"
+      />
+
+      <ConfirmDeleteModal
+        open={promptDeleteIndex !== null}
+        onClose={() => setPromptDeleteIndex(null)}
+        onConfirm={() => {
+          if (promptDeleteIndex !== null) {
+            setCardPrompts((prev) => prev.filter((_, i) => i !== promptDeleteIndex));
+          }
+          setPromptDeleteIndex(null);
+        }}
+        title="Remove custom card prompt?"
+        description="This removes the selected custom prompt from your business card preview."
+        itemName={promptDeleteIndex !== null ? cardPrompts[promptDeleteIndex] : undefined}
+        consequence="Remember to save your profile to persist card changes."
+        confirmLabel="Remove prompt"
+        cancelLabel="Keep prompt"
+      />
     </div>
   );
 }

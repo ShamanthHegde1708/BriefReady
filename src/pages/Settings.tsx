@@ -71,7 +71,7 @@ export function Settings() {
               <h2 className="text-lg text-ink">Profile &amp; security</h2>
             </div>
             <div className="mt-3 flex items-center gap-3 rounded-xl border border-line bg-surface2 px-3.5 py-3">
-              <ProfileAvatar name={user?.name} size="md" bordered />
+              <ProfileAvatar name={user?.name} photo={user?.avatarPhoto} size="md" bordered />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-ink">{user?.name}</p>
                 <p className="truncate text-[11px] text-muted">{user?.email}</p>

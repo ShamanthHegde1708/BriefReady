@@ -42,6 +42,8 @@ export interface UserRecord {
   linkedin?: string;
   portfolio?: string;
   portfolioName?: string;
+  avatarPhoto?: string;
+  cardPrompts?: string[];
   twoFactorEnabled?: boolean;
   passwordHash: string;
   salt: string;

@@ -11,6 +11,8 @@ export interface AuthUser {
   linkedin: string;
   portfolio: string;
   portfolioName: string;
+  avatarPhoto: string;
+  cardPrompts: string[];
   twoFactorEnabled: boolean;
   createdAt: string;
 }
@@ -27,6 +29,8 @@ export interface UpdateProfileInput {
   linkedin: string;
   portfolio: string;
   portfolioName: string;
+  avatarPhoto?: string;
+  cardPrompts?: string[];
 }
 
 interface AuthContextValue {

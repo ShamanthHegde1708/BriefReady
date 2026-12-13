@@ -303,3 +303,45 @@ export function sanitizeJsonValue(value: unknown, depth = 0): unknown {
   }
   return null;
 }
+
+const SAFE_AVATAR_DATA_URL_RE = /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
+
+/**
+ * Validates raster data-URL photos uploaded for profile/business card avatars.
+ * Blocks SVGs, external URLs, and oversized payloads cleanly.
+ */
+export function normalizeAvatarPhoto(
+  raw: unknown,
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: '' };
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Avatar photo must be an uploaded PNG, JPEG, or WebP image.' };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: '' };
+  if (trimmed.length > 260_000) {
+    return { ok: false, error: 'Avatar photo is too large. Please pick an image under 190 KB after crop.' };
+  }
+  if (!SAFE_AVATAR_DATA_URL_RE.test(trimmed)) {
+    return { ok: false, error: 'Only PNG, JPEG, or WebP images are supported for the business card photo.' };
+  }
+  return { ok: true, value: trimmed };
+}
+
+/**
+ * Sanitizes up to 3 concise custom prompts displayed on the shareable business card.
+ */
+export function normalizeCardPrompts(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const cleaned = stripHeaderControlChars(cleanText(item, 90)).trim();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+    if (out.length >= 3) break;
+  }
+  return out;
+}

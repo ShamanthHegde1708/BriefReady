@@ -31,6 +31,8 @@ import {
   isValidEmail,
   isValidEmailList,
   isValidSenderAddress,
+  normalizeAvatarPhoto,
+  normalizeCardPrompts,
   parseEmailList,
   randomToken,
   rateLimit,
@@ -244,6 +246,8 @@ function publicUser(user: UserRecord) {
     linkedin: user.linkedin ?? '',
     portfolio: user.portfolio ?? '',
     portfolioName: user.portfolioName ?? '',
+    avatarPhoto: user.avatarPhoto ?? '',
+    cardPrompts: Array.isArray(user.cardPrompts) ? user.cardPrompts : [],
     twoFactorEnabled: Boolean(user.twoFactorEnabled),
     createdAt: user.createdAt,
   };
@@ -620,6 +624,16 @@ app.patch('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
     return;
   }
   const portfolioName = stripHeaderControlChars(cleanText(req.body?.portfolioName, 80)).trim();
+  const hasAvatarPhotoField = req.body?.avatarPhoto !== undefined;
+  const avatarPhotoCheck = hasAvatarPhotoField
+    ? normalizeAvatarPhoto(req.body.avatarPhoto)
+    : ({ ok: true, value: '' } as const);
+  if (!avatarPhotoCheck.ok) {
+    res.status(400).json({ error: avatarPhotoCheck.error });
+    return;
+  }
+  const hasCardPromptsField = req.body?.cardPrompts !== undefined;
+  const cardPrompts = hasCardPromptsField ? normalizeCardPrompts(req.body.cardPrompts) : undefined;
 
   if (db().users.some((u) => u.id !== userId && u.email === email)) {
     res.status(409).json({ error: 'Another account already uses that email address.' });
@@ -637,6 +651,8 @@ app.patch('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
     target.linkedin = linkedinCheck.value;
     target.portfolio = portfolioCheck.value;
     target.portfolioName = portfolioName;
+    if (hasAvatarPhotoField) target.avatarPhoto = avatarPhotoCheck.value;
+    if (cardPrompts !== undefined) target.cardPrompts = cardPrompts;
     updatedUser = { ...target };
   });
 

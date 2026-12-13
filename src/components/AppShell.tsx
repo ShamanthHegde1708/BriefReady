@@ -512,7 +512,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         : 'border-line bg-surface hover:border-[color:var(--accent-line)]'
                     }`}
                   >
-                    <ProfileAvatar name={user.name} size="sm" />
+                    <ProfileAvatar name={user.name} photo={user.avatarPhoto} size="sm" />
                     <ChevronDown
                       className={`h-3.5 w-3.5 text-muted transition-transform duration-200 ${accountOpen ? 'rotate-180' : ''}`}
                     />
